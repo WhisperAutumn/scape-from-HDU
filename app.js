@@ -920,11 +920,11 @@
     const shuffledPool = shuffle(pool);
     const innerRooms = shuffledPool.splice(0, 8);
     const outerRooms = shuffle([...shuffledPool.splice(0, 15), makeRoom({
-      id: "exit", name: "出口", symbol: "⇱", doors: [1, 0, 0, 0], category: "exit", searchable: false,
+      id: "exit", art: "exit", name: "出口", symbol: "⇱", doors: [1, 0, 0, 0], category: "exit", searchable: false,
       description: "从这里完成逃脱。"
     })]);
     const board = Array(25).fill(null);
-    board[12] = makeRoom({ id: "lobby", name: "正厅", symbol: "◎", doors: [1, 1, 1, 1], category: "lobby", searchable: false, description: "所有玩家的起点。" }, true);
+    board[12] = makeRoom({ id: "lobby", art: "lobby", name: "正厅", symbol: "◎", doors: [1, 1, 1, 1], category: "lobby", searchable: false, description: "所有玩家的起点。" }, true);
     innerPositions.forEach((position, index) => { board[position] = innerRooms[index]; });
     outerPositions.forEach((position, index) => { board[position] = outerRooms[index]; });
     return board;
@@ -936,6 +936,7 @@
       const pattern = CORRIDOR_PATTERNS[index % CORRIDOR_PATTERNS.length];
       rooms.push(makeRoom({
         id: `corridor-${index + 1}`,
+        art: pattern.art,
         name: pattern.name,
         symbol: pattern.symbol,
         doors: pattern.doors,
@@ -951,6 +952,7 @@
     return {
       uid: `r-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`,
       id: definition.id,
+      art: definition.art,
       name: definition.name,
       symbol: definition.symbol,
       baseDoors: [...definition.doors],
@@ -1296,7 +1298,7 @@
       eyebrow: "翻开房间",
       title: room.name,
       description: requiredDoor == null ? "选择放置方向。" : `选择一个能从${DIRECTIONS[requiredDoor].name}侧进入的方向。`,
-      choices: validRotations.map(rotation => ({ label: rotationLabel(rotation), detail: doorSummary(room, rotation), value: rotation })),
+      choices: roomRotationChoices(room, validRotations),
       cancelable: true,
       onChoose: rotation => {
         room.rotation = Number(rotation);
@@ -1312,7 +1314,7 @@
       eyebrow: action.source === "item" ? "使用道具" : "转向",
       title: `改变${room.name}的方向`,
       description: "选择新的房门朝向。",
-      choices: [0, 1, 2, 3].map(rotation => ({ label: rotationLabel(rotation), detail: doorSummary(room, rotation), value: rotation })),
+      choices: roomRotationChoices(room),
       onChoose: rotation => {
         room.rotation = Number(rotation);
         if (action.source === "dice") consumeDiceCommands("rotate", 1);
@@ -1332,17 +1334,13 @@
       eyebrow: "交换房间",
       title: `设置${sourceRoom.name}的方向`,
       description: "房间交换后使用这个方向。",
-      choices: [0, 1, 2, 3].map(rotation => ({ label: rotationLabel(rotation), detail: doorSummary(sourceRoom, rotation), value: rotation })),
+      choices: roomRotationChoices(sourceRoom),
       onChoose: sourceRotation => {
         openChoice({
           eyebrow: "交换房间",
           title: targetRoom.revealed ? `设置${targetRoom.name}的方向` : "设置未翻房间的方向",
           description: "这是交换后第二个房间的方向。",
-          choices: [0, 1, 2, 3].map(rotation => ({
-            label: rotationLabel(rotation),
-            detail: targetRoom.revealed ? doorSummary(targetRoom, rotation) : "房间仍保持未翻开",
-            value: rotation
-          })),
+          choices: roomRotationChoices(targetRoom, [0, 1, 2, 3], { hidden: !targetRoom.revealed }),
           onChoose: targetRotation => performRoomSwap(sourceIndex, targetIndex, Number(sourceRotation), Number(targetRotation))
         });
       }
@@ -1901,6 +1899,50 @@
     return rotation === 0 ? "方向 1（原图）" : `方向 ${rotation + 1}（顺时针 ${rotation * 90}°）`;
   }
 
+  function roomRotationChoices(room, rotations = [0, 1, 2, 3], options = {}) {
+    return rotations.map(rotation => ({
+      label: rotationLabel(rotation),
+      detail: options.hidden ? "房间仍保持未翻开" : doorSummary(room, rotation),
+      value: rotation,
+      roomPreview: { room, rotation, hidden: Boolean(options.hidden) }
+    }));
+  }
+
+  function roomRotationPreviewMarkup({ room, rotation, hidden }) {
+    const doors = hidden ? [0, 0, 0, 0] : rotatedDoors(room.baseDoors, rotation);
+    const directionLabels = DIRECTIONS.map((direction, index) => `
+      <span class="preview-direction ${direction.className} ${doors[index] ? "is-open" : ""}">${direction.name}</span>
+    `).join("");
+    const doorMarkup = doors.map((open, index) => open ? `<span class="door ${DIRECTIONS[index].className}"></span>` : "").join("");
+    const roomClass = hidden ? "is-hidden" : `room-${String(room.category).replace(/[^a-z-]/g, "")}`;
+    const content = hidden ? `
+      <span class="preview-hidden-mark">?</span><span class="preview-rotation">${rotation * 90}°</span>
+    ` : `
+      ${roomArtMarkup(room, rotation)}
+      <span class="room-caption preview-room-caption">
+        <span class="room-symbol" aria-hidden="true">${room.symbol}</span>
+        <span class="room-name">${escapeHtml(room.name)}</span>
+      </span>
+    `;
+    return `<span class="rotation-preview" aria-hidden="true">${directionLabels}<span class="preview-room ${roomClass}">${doorMarkup}${content}</span></span>`;
+  }
+
+  function roomArtMarkup(room, rotation) {
+    const value = Number(rotation);
+    const normalized = Number.isInteger(value) ? ((value % 4) + 4) % 4 : 0;
+    return `<span class="room-art-layer room-art-${roomArtKey(room)}" style="--room-angle:${normalized * 90}deg" aria-hidden="true"></span>`;
+  }
+
+  function roomArtKey(room) {
+    const legacyCorridorArt = {
+      "笔直走廊": "corridor-straight",
+      "转角走廊": "corridor-corner",
+      "岔路走廊": "corridor-junction"
+    };
+    const key = room.art || legacyCorridorArt[room.name] || room.id || "lobby";
+    return String(key).replace(/[^a-z0-9-]/gi, "") || "lobby";
+  }
+
   function availableDiceCount(type) { return state?.dice.filter(die => !die.used && die.face === type).length || 0; }
   function unusedDiceCount() { return state?.dice.filter(die => !die.used).length || 0; }
   function isOccupied(index, exceptPlayerId = null) {
@@ -1987,7 +2029,13 @@
     const doors = room.revealed ? actualDoors(room).map((open, direction) => open ? `<span class="door ${DIRECTIONS[direction].className}"></span>` : "").join("") : "";
     const pawnStack = players.length ? `<span class="pawn-stack">${players.map(player => `<span class="pawn-mini" style="background:${player.color}" aria-label="${escapeHtml(player.name)}"></span>`).join("")}</span>` : "";
     const content = room.revealed ? `
-      <span class="room-interior"><span><span class="room-symbol" aria-hidden="true">${room.symbol}</span><span class="room-name">${escapeHtml(room.name)}</span></span></span>
+      <span class="room-interior">
+        ${roomArtMarkup(room, room.rotation)}
+        <span class="room-caption">
+          <span class="room-symbol" aria-hidden="true">${room.symbol}</span>
+          <span class="room-name">${escapeHtml(room.name)}</span>
+        </span>
+      </span>
       ${room.searchable ? '<span class="search-mark" aria-label="可搜查">⌕</span>' : ""}
     ` : "";
     const label = room.revealed ? `${room.name}${room.searchable ? "，可搜查" : ""}` : "未翻开的房间";
@@ -2139,7 +2187,17 @@
     refs.choiceTitle.textContent = title;
     refs.choiceDescription.textContent = description || "";
     refs.choiceCancelButton.hidden = !cancelable;
-    refs.choiceList.innerHTML = choices.map((choice, index) => `<button class="choice-button" type="button" data-choice-index="${index}">${escapeHtml(choice.label)}${choice.detail ? `<small>${escapeHtml(choice.detail)}</small>` : ""}</button>`).join("");
+    refs.choiceList.classList.toggle("has-room-previews", choices.some(choice => choice.roomPreview));
+    refs.choiceList.innerHTML = choices.map((choice, index) => {
+      const detail = choice.detail ? `<small>${escapeHtml(choice.detail)}</small>` : "";
+      if (!choice.roomPreview) return `<button class="choice-button" type="button" data-choice-index="${index}">${escapeHtml(choice.label)}${detail}</button>`;
+      return `
+        <button class="choice-button has-room-preview" type="button" data-choice-index="${index}">
+          ${roomRotationPreviewMarkup(choice.roomPreview)}
+          <span class="choice-copy"><strong>${escapeHtml(choice.label)}</strong>${detail}</span>
+        </button>
+      `;
+    }).join("");
     refs.choiceList.onclick = event => {
       const button = event.target.closest("[data-choice-index]");
       if (!button) return;
@@ -2165,7 +2223,39 @@
 
   function renderRulesTabs() {
     refs.rulesTabs.innerHTML = Object.entries(RULES).map(([key, section]) => `<button class="rules-tab" type="button" role="tab" data-rule-section="${key}" aria-selected="${ui.rulesSection === key}">${section.label}</button>`).join("");
-    refs.rulesBody.innerHTML = RULES[ui.rulesSection].html;
+    const roomGallery = ui.rulesSection === "rooms" ? roomRulesGalleryMarkup() : "";
+    refs.rulesBody.innerHTML = `${RULES[ui.rulesSection].html}${roomGallery}`;
+  }
+
+  function roomRulesGalleryMarkup() {
+    const rooms = [
+      { id: "lobby", art: "lobby", name: "正厅", symbol: "◎", doors: [1, 1, 1, 1], category: "lobby", searchable: false, description: "所有玩家的起点。" },
+      ...SPECIAL_ROOMS.map(room => ({ ...room, category: "effect" })),
+      ...CORRIDOR_PATTERNS.map((room, index) => ({ ...room, id: `gallery-corridor-${index}`, category: "corridor", searchable: false, description: "没有特殊效果。" })),
+      { id: "exit", art: "exit", name: "出口", symbol: "⇱", doors: [1, 0, 0, 0], category: "exit", searchable: false, description: "从这里完成逃脱。" }
+    ];
+    return `<h3 class="room-gallery-title">牌面图鉴</h3><div class="room-gallery">${rooms.map(roomGalleryCardMarkup).join("")}</div>`;
+  }
+
+  function roomGalleryCardMarkup(room) {
+    const doors = room.doors.map((open, index) => open ? `<span class="door ${DIRECTIONS[index].className}"></span>` : "").join("");
+    const roomClass = `room-${String(room.category).replace(/[^a-z-]/g, "")}`;
+    return `
+      <article class="room-gallery-card">
+        <div class="room-tile room-gallery-tile ${roomClass}" aria-label="${escapeHtml(room.name)}">
+          ${doors}
+          <span class="room-interior">
+            ${roomArtMarkup(room, 0)}
+            <span class="room-caption">
+              <span class="room-symbol" aria-hidden="true">${escapeHtml(room.symbol)}</span>
+              <span class="room-name">${escapeHtml(room.name)}</span>
+            </span>
+          </span>
+          ${room.searchable ? '<span class="search-mark" aria-label="可搜查">⌕</span>' : ""}
+        </div>
+        <p>${escapeHtml(room.description)}</p>
+      </article>
+    `;
   }
 
   function openFullLog() {

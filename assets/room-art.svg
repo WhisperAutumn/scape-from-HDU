@@ -1,0 +1,320 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 400">
+  <defs>
+    <linearGradient id="exit-light" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#58b879"/>
+      <stop offset="1" stop-color="#d9f49c"/>
+    </linearGradient>
+    <linearGradient id="basement-depth" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#46515b"/>
+      <stop offset="1" stop-color="#171b21"/>
+    </linearGradient>
+
+    <symbol id="room-bathroom" viewBox="0 0 100 100">
+      <rect width="100" height="100" fill="#73c8ce"/>
+      <path d="M0 20H100M0 40H100M0 60H100M0 80H100M20 0V100M40 0V100M60 0V100M80 0V100" stroke="#4da5ad" stroke-width="1" opacity=".72"/>
+      <g stroke="#20231f" stroke-width="2.4" stroke-linejoin="round">
+        <path d="M13 19h34v43c0 11-7 18-17 18S13 73 13 62z" fill="#f6efe2"/>
+        <path d="M18 25h24v35c0 8-5 13-12 13S18 68 18 60z" fill="#91e2e4"/>
+        <path d="M17 37h26" fill="none"/>
+        <path d="M68 14h18v25H68z" fill="#f0ede3"/>
+        <path d="M71 18h12v12H71z" fill="#9fdce1"/>
+        <path d="M60 48h30v31H60z" fill="#f4eee4"/>
+        <ellipse cx="75" cy="61" rx="10" ry="7" fill="#85d7dc"/>
+        <path d="M69 79v7m12-7v7" fill="none"/>
+        <path d="M52 22h9v24" fill="none"/>
+        <path d="M51 22h12" fill="none"/>
+      </g>
+      <path d="M47 78c7-6 11 3 17-2s10 2 16-3" fill="none" stroke="#e9fbf5" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="53" cy="68" r="3" fill="#f6da61" stroke="#20231f" stroke-width="1.6"/>
+      <circle cx="85" cy="88" r="4" fill="#ec6a5e" stroke="#20231f" stroke-width="1.6"/>
+    </symbol>
+
+    <symbol id="room-lounge" viewBox="0 0 100 100">
+      <rect width="100" height="100" fill="#e78955"/>
+      <path d="M4 4h92v92H4z" fill="none" stroke="#b8533e" stroke-width="5"/>
+      <path d="M23 22h54v56H23z" fill="#edc457" stroke="#20231f" stroke-width="2.3"/>
+      <path d="M27 26h46v48H27z" fill="none" stroke="#c37d3f" stroke-width="2" stroke-dasharray="4 3"/>
+      <g stroke="#20231f" stroke-width="2.5" stroke-linejoin="round">
+        <path d="M8 13h27v28H8z" fill="#68a79b"/>
+        <path d="M11 17h21v9H11z" fill="#9ed0be"/>
+        <path d="M11 29h21v9H11z" fill="#4f897f"/>
+        <path d="M65 59h27v28H65z" fill="#68a79b"/>
+        <path d="M68 63h21v9H68z" fill="#9ed0be"/>
+        <path d="M68 75h21v9H68z" fill="#4f897f"/>
+        <ellipse cx="50" cy="50" rx="14" ry="10" fill="#f3eee1"/>
+        <path d="M39 49h22M50 40v20" fill="none"/>
+      </g>
+      <path d="M43 47h14l-3 7h-8z" fill="#d94e48" stroke="#20231f" stroke-width="1.6"/>
+      <circle cx="15" cy="84" r="7" fill="#78b064" stroke="#20231f" stroke-width="2"/>
+      <path d="M15 78v12M9 84h12" stroke="#2f654c" stroke-width="2"/>
+    </symbol>
+
+    <symbol id="room-bedroom" viewBox="0 0 100 100">
+      <rect width="100" height="100" fill="#6578a9"/>
+      <path d="M0 0l100 100M20 0l80 80M0 20l80 80" stroke="#536493" stroke-width="2" opacity=".7"/>
+      <g stroke="#20231f" stroke-width="2.5" stroke-linejoin="round">
+        <path d="M19 12h59v69H19z" fill="#e9d7be"/>
+        <path d="M25 18h47v57H25z" fill="#a34d68"/>
+        <path d="M28 21h41v16H28z" fill="#f1e9d8"/>
+        <path d="M30 43l17-6 19 7v27H30z" fill="#bc5c75"/>
+        <path d="M35 87h28" fill="none"/>
+        <path d="M82 22h11v31H82z" fill="#d6a64e"/>
+        <path d="M84 27h7m-7 8h7m-7 8h7" fill="none"/>
+      </g>
+      <path d="M8 63h17v25H8z" fill="#4d5b82" stroke="#20231f" stroke-width="2.2"/>
+      <circle cx="13" cy="70" r="2.5" fill="#f3d465"/>
+      <path d="M44 27c2-4 8-4 10 0-2 4-8 4-10 0z" fill="#20231f"/>
+      <circle cx="49" cy="27" r="1.5" fill="#f1e9d8"/>
+    </symbol>
+
+    <symbol id="room-courtyard" viewBox="0 0 100 100">
+      <rect width="100" height="100" fill="#79cce4"/>
+      <path d="M0 0h100v100H0z" fill="none" stroke="#e6da92" stroke-width="10"/>
+      <path d="M8 8h84v84H8z" fill="none" stroke="#548f9c" stroke-width="2" stroke-dasharray="5 3"/>
+      <g stroke="#20231f" stroke-width="2.3" stroke-linejoin="round">
+        <circle cx="50" cy="50" r="24" fill="#e9d17c"/>
+        <circle cx="50" cy="50" r="17" fill="#6dbfd7"/>
+        <circle cx="50" cy="50" r="7" fill="#f2e7c7"/>
+        <path d="M50 43V28M44 34l6-7 6 7" fill="none"/>
+        <path d="M18 16l7 7-7 7-7-7z" fill="#5ca35d"/>
+        <path d="M82 16l7 7-7 7-7-7z" fill="#5ca35d"/>
+        <path d="M18 70l7 7-7 7-7-7z" fill="#5ca35d"/>
+        <path d="M82 70l7 7-7 7-7-7z" fill="#5ca35d"/>
+      </g>
+      <path d="M42 54c5 3 11 3 16 0" fill="none" stroke="#d8f8ff" stroke-width="2.5" stroke-linecap="round"/>
+      <circle cx="35" cy="16" r="3" fill="#f3e769"/>
+      <circle cx="65" cy="84" r="3" fill="#ef685f"/>
+    </symbol>
+
+    <symbol id="room-kitchen" viewBox="0 0 100 100">
+      <rect width="100" height="100" fill="#d2c85c"/>
+      <path d="M0 0h25v25H0zM50 0h25v25H50zM25 25h25v25H25zM75 25h25v25H75zM0 50h25v25H0zM50 50h25v25H50zM25 75h25v25H25zM75 75h25v25H75z" fill="#b3b653" opacity=".65"/>
+      <g stroke="#20231f" stroke-width="2.4" stroke-linejoin="round">
+        <path d="M7 8h38v17H7z" fill="#5b9585"/>
+        <path d="M55 8h38v17H55z" fill="#5b9585"/>
+        <path d="M7 74h38v18H7z" fill="#5b9585"/>
+        <path d="M55 74h38v18H55z" fill="#5b9585"/>
+        <path d="M34 33h32v34H34z" fill="#e9854e"/>
+        <circle cx="43" cy="43" r="5" fill="#313b3a"/>
+        <circle cx="57" cy="43" r="5" fill="#313b3a"/>
+        <path d="M40 56h20" fill="none"/>
+        <path d="M12 12h11v9H12z" fill="#e7eee5"/>
+        <path d="M64 12h24v9H64z" fill="#e7eee5"/>
+      </g>
+      <path d="M13 80h12m5 0h9M62 81l7-5 8 7 8-5" fill="none" stroke="#f3d35f" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="50" cy="58" r="4" fill="#efcf55" stroke="#20231f" stroke-width="1.7"/>
+    </symbol>
+
+    <symbol id="room-study" viewBox="0 0 100 100">
+      <rect width="100" height="100" fill="#4a8b83"/>
+      <path d="M5 5h90v90H5z" fill="none" stroke="#285a58" stroke-width="4"/>
+      <g stroke="#20231f" stroke-width="2.4" stroke-linejoin="round">
+        <path d="M10 12h18v76H10z" fill="#8b5b3e"/>
+        <path d="M72 12h18v76H72z" fill="#8b5b3e"/>
+        <path d="M13 20h12M13 31h12M13 42h12M13 53h12M13 64h12M13 75h12M75 20h12M75 31h12M75 42h12M75 53h12M75 64h12M75 75h12" fill="none"/>
+        <path d="M32 58h36v24H32z" fill="#d4aa57"/>
+        <path d="M37 26h26v24H37z" fill="#eee2c9"/>
+        <path d="M40 30h20v16H40z" fill="#385a5d"/>
+        <path d="M44 67h12l4 10H40z" fill="#aa5147"/>
+      </g>
+      <path d="M42 38c4-6 12-6 16 0-4 6-12 6-16 0z" fill="#f2d460" stroke="#20231f" stroke-width="1.8"/>
+      <circle cx="50" cy="38" r="3" fill="#232b2b"/>
+      <path d="M35 63h12m5 0h12" stroke="#f1e6c8" stroke-width="2"/>
+    </symbol>
+
+    <symbol id="room-avroom" viewBox="0 0 100 100">
+      <rect width="100" height="100" fill="#5c6ca7"/>
+      <path d="M0 17h100M0 83h100" stroke="#313b6d" stroke-width="5"/>
+      <g stroke="#20231f" stroke-width="2.5" stroke-linejoin="round">
+        <path d="M20 12h60v34H20z" fill="#20262d"/>
+        <path d="M25 17h50v24H25z" fill="#72b9d1"/>
+        <path d="M29 37l13-12 9 7 11-10 9 15z" fill="#dceef0" stroke-width="1.5"/>
+        <path d="M12 62h76v24H12z" fill="#a04f71"/>
+        <path d="M17 57h66v18H17z" fill="#cb6c8f"/>
+        <path d="M23 60v12m18-12v12m18-12v12m18-12v12" fill="none"/>
+        <path d="M43 46h14v8H43z" fill="#dcbd51"/>
+      </g>
+      <circle cx="88" cy="28" r="7" fill="#ef715f" stroke="#20231f" stroke-width="2"/>
+      <path d="M84 24l8 8m0-8l-8 8" stroke="#f5e8d7" stroke-width="2"/>
+    </symbol>
+
+    <symbol id="room-dining" viewBox="0 0 100 100">
+      <rect width="100" height="100" fill="#a94748"/>
+      <path d="M0 0h100v100H0z" fill="none" stroke="#742d37" stroke-width="7"/>
+      <g stroke="#20231f" stroke-width="2.4" stroke-linejoin="round">
+        <rect x="32" y="12" width="36" height="76" rx="12" fill="#e1b45a"/>
+        <path d="M37 17h26v66H37z" fill="#c68048"/>
+        <path d="M19 18h10v19H19zM71 18h10v19H71zM19 63h10v19H19zM71 63h10v19H71z" fill="#6b7d68"/>
+        <circle cx="50" cy="30" r="7" fill="#f1e6cc"/>
+        <circle cx="50" cy="70" r="7" fill="#f1e6cc"/>
+        <path d="M44 48h12v9H44z" fill="#6f9f64"/>
+      </g>
+      <path d="M50 48v-9" stroke="#20231f" stroke-width="2"/>
+      <path d="M47 39c0-5 6-5 6 0-1 2-2 3-3 4-1-1-3-2-3-4z" fill="#f6d35e" stroke="#20231f" stroke-width="1.2"/>
+      <circle cx="41" cy="31" r="2" fill="#d95b52"/>
+      <circle cx="59" cy="69" r="2" fill="#d95b52"/>
+    </symbol>
+
+    <symbol id="room-basement" viewBox="0 0 100 100">
+      <rect width="100" height="100" fill="url(#basement-depth)"/>
+      <path d="M0 0h100v100H0z" fill="none" stroke="#707a7e" stroke-width="8"/>
+      <g stroke="#171a1c" stroke-width="2.5" stroke-linejoin="round">
+        <path d="M18 13h64v67H18z" fill="#7b8587"/>
+        <path d="M24 20h52v8H24zM28 31h44v8H28zM32 42h36v8H32zM36 53h28v8H36zM40 64h20v8H40z" fill="#343b41"/>
+        <path d="M7 70h25v21H7z" fill="#9b7547"/>
+        <path d="M68 70h25v21H68z" fill="#9b7547"/>
+        <path d="M7 70l12 10 13-10M68 70l13 10 12-10" fill="none"/>
+      </g>
+      <path d="M46 76h8v15h-8z" fill="#101316"/>
+      <circle cx="50" cy="84" r="2" fill="#e9c855"/>
+      <path d="M84 13l5 7-5 7-5-7z" fill="#d85b50" stroke="#171a1c" stroke-width="1.8"/>
+    </symbol>
+
+    <symbol id="room-gameroom" viewBox="0 0 100 100">
+      <rect width="100" height="100" fill="#68aa69"/>
+      <path d="M6 6h88v88H6z" fill="none" stroke="#39774e" stroke-width="4"/>
+      <g stroke="#20231f" stroke-width="2.3" stroke-linejoin="round">
+        <path d="M20 20h60v60H20z" fill="#e1bd56" transform="rotate(45 50 50)"/>
+        <circle cx="50" cy="50" r="23" fill="#4f8f78"/>
+        <path d="M40 39h20v22H40z" fill="#f0ead9"/>
+        <circle cx="45" cy="44" r="2" fill="#20231f" stroke="none"/>
+        <circle cx="55" cy="44" r="2" fill="#20231f" stroke="none"/>
+        <circle cx="45" cy="56" r="2" fill="#20231f" stroke="none"/>
+        <circle cx="55" cy="56" r="2" fill="#20231f" stroke="none"/>
+        <path d="M8 12h24v19H8zM68 69h24v19H68z" fill="#bb5c58"/>
+        <path d="M13 17h14v9H13zM73 74h14v9H73z" fill="#74b8ca"/>
+      </g>
+      <circle cx="77" cy="18" r="8" fill="#e95757" stroke="#20231f" stroke-width="2"/>
+      <path d="M72 18h10M77 13v10" stroke="#f7e7d5" stroke-width="2"/>
+    </symbol>
+
+    <symbol id="room-toilet" viewBox="0 0 100 100">
+      <rect width="100" height="100" fill="#9acba8"/>
+      <path d="M0 25H100M0 50H100M0 75H100M25 0V100M50 0V100M75 0V100" stroke="#74ae91" stroke-width="1.3"/>
+      <g stroke="#20231f" stroke-width="2.5" stroke-linejoin="round">
+        <path d="M31 15h38v20H31z" fill="#f0eee4"/>
+        <path d="M27 31h46v45c0 9-8 14-23 14s-23-5-23-14z" fill="#f5f0e6"/>
+        <ellipse cx="50" cy="57" rx="15" ry="19" fill="#77bec1"/>
+        <ellipse cx="50" cy="57" rx="9" ry="12" fill="#d9eff0"/>
+        <path d="M37 20h26" fill="none"/>
+        <circle cx="59" cy="25" r="2" fill="#d9ba50"/>
+        <path d="M8 10h12v32H8z" fill="#e5cf63"/>
+        <path d="M80 58h12v32H80z" fill="#e5cf63"/>
+      </g>
+      <path d="M13 15v22M85 63v22" stroke="#f8ecbb" stroke-width="2"/>
+    </symbol>
+
+    <symbol id="room-storage" viewBox="0 0 100 100">
+      <rect width="100" height="100" fill="#b5844d"/>
+      <path d="M0 0h100v100H0z" fill="none" stroke="#6d513c" stroke-width="7"/>
+      <g stroke="#20231f" stroke-width="2.3" stroke-linejoin="round">
+        <path d="M8 12h31v25H8zM61 9h31v29H61zM11 64h28v27H11zM65 67h27v24H65z" fill="#d2a355"/>
+        <path d="M8 12l15 13 16-13M61 9l15 15L92 9M11 64l14 14 14-14M65 67l14 12 13-12" fill="none"/>
+        <path d="M32 39h39v36H32z" fill="#d8a94f"/>
+        <path d="M28 45h47v30H28z" fill="#e7bd5f"/>
+        <path d="M28 45l8-10h31l8 10" fill="#8c5d3d"/>
+        <path d="M47 52h10v11H47z" fill="#393b35"/>
+      </g>
+      <path d="M39 42l6-9m13 9l5-9" stroke="#f3d76b" stroke-width="2"/>
+      <circle cx="52" cy="58" r="2" fill="#f4d86b"/>
+    </symbol>
+
+    <symbol id="room-cellar" viewBox="0 0 100 100">
+      <rect width="100" height="100" fill="#7f597f"/>
+      <path d="M0 20c20-12 30 12 50 0s30 12 50 0M0 50c20-12 30 12 50 0s30 12 50 0M0 80c20-12 30 12 50 0s30 12 50 0" fill="none" stroke="#5a416d" stroke-width="6" opacity=".7"/>
+      <g stroke="#20231f" stroke-width="2.4" stroke-linejoin="round">
+        <ellipse cx="25" cy="29" rx="15" ry="18" fill="#9b653e"/>
+        <path d="M12 23h26M12 35h26M25 11v36" fill="none"/>
+        <ellipse cx="75" cy="70" rx="15" ry="18" fill="#9b653e"/>
+        <path d="M62 64h26M62 76h26M75 52v36" fill="none"/>
+        <path d="M42 23h18v40H42z" fill="#d5d0be" transform="rotate(10 51 43)"/>
+        <path d="M47 29h8v21h-8z" fill="#a83f59" transform="rotate(10 51 40)"/>
+        <path d="M39 68h21v16H39z" fill="#6aa383"/>
+      </g>
+      <path d="M44 75c4-5 8 5 12 0" fill="none" stroke="#f0d464" stroke-width="2.4"/>
+      <circle cx="51" cy="19" r="5" fill="#e7655d" stroke="#20231f" stroke-width="1.8"/>
+    </symbol>
+
+    <symbol id="room-track" viewBox="0 0 100 100">
+      <rect width="100" height="100" fill="#70b9a5"/>
+      <g stroke="#20231f" stroke-width="2.5" stroke-linejoin="round">
+        <rect x="10" y="13" width="80" height="74" rx="34" fill="#d66a54"/>
+        <rect x="20" y="23" width="60" height="54" rx="25" fill="#e6b45a"/>
+        <rect x="31" y="34" width="38" height="32" rx="14" fill="#70b9a5"/>
+      </g>
+      <path d="M15 50h70M25 50h50" stroke="#f6e9cf" stroke-width="1.8" stroke-dasharray="5 4"/>
+      <path d="M49 18v13M49 69v13" stroke="#f6e9cf" stroke-width="3"/>
+      <path d="M42 49l7-10 8 10-5 4 5 10h-7l-4-8-4 8h-7l8-11z" fill="#273137" stroke="#20231f" stroke-width="1.5"/>
+      <circle cx="49" cy="35" r="4" fill="#f0cf93" stroke="#20231f" stroke-width="1.5"/>
+    </symbol>
+
+    <symbol id="room-corridor-straight" viewBox="0 0 100 100">
+      <rect width="100" height="100" fill="#4c5956"/>
+      <path d="M24 0h52v100H24z" fill="#d3bd77" stroke="#20231f" stroke-width="3"/>
+      <path d="M31 0v100M69 0v100" stroke="#8d7b54" stroke-width="2"/>
+      <path d="M31 15h38M31 32h38M31 49h38M31 66h38M31 83h38" stroke="#b49b64" stroke-width="1.6"/>
+      <path d="M46 12h8v18h-8zM46 41h8v18h-8zM46 70h8v18h-8z" fill="#6e927d" stroke="#20231f" stroke-width="1.7"/>
+    </symbol>
+
+    <symbol id="room-corridor-corner" viewBox="0 0 100 100">
+      <rect width="100" height="100" fill="#4c5956"/>
+      <path d="M24 0h52v24h24v52H57c-18 0-33-15-33-33z" fill="#d3bd77" stroke="#20231f" stroke-width="3"/>
+      <path d="M31 0v42c0 15 12 27 27 27h42M69 0v31h31" fill="none" stroke="#8d7b54" stroke-width="2"/>
+      <path d="M31 16h38M32 34l37-3M38 55l28-22M58 69l8-38M81 31v38" fill="none" stroke="#b49b64" stroke-width="1.5"/>
+      <circle cx="54" cy="44" r="6" fill="#6e927d" stroke="#20231f" stroke-width="1.8"/>
+    </symbol>
+
+    <symbol id="room-corridor-junction" viewBox="0 0 100 100">
+      <rect width="100" height="100" fill="#4c5956"/>
+      <path d="M24 0h52v25h24v52H0V25h24z" fill="#d3bd77" stroke="#20231f" stroke-width="3"/>
+      <path d="M31 0v31H0M69 0v31h31M0 69h100" fill="none" stroke="#8d7b54" stroke-width="2"/>
+      <path d="M50 12v38M15 50h70" stroke="#b49b64" stroke-width="2" stroke-dasharray="5 4"/>
+      <path d="M41 41h18v18H41z" fill="#6e927d" stroke="#20231f" stroke-width="2" transform="rotate(45 50 50)"/>
+    </symbol>
+
+    <symbol id="room-lobby" viewBox="0 0 100 100">
+      <rect width="100" height="100" fill="#d7c9a2"/>
+      <path d="M0 0h100v100H0z" fill="none" stroke="#7b806d" stroke-width="8"/>
+      <path d="M8 8l84 84M92 8L8 92" stroke="#b2a77f" stroke-width="2" opacity=".7"/>
+      <g stroke="#20231f" stroke-width="2.5" stroke-linejoin="round">
+        <circle cx="50" cy="50" r="29" fill="#6d9a8b"/>
+        <circle cx="50" cy="50" r="20" fill="#e4bd5b"/>
+        <circle cx="50" cy="50" r="9" fill="#f1e8d3"/>
+        <path d="M46 41h8v18h-8zM41 46h18v8H41z" fill="#d45750"/>
+        <path d="M17 13h16v12H17zM67 13h16v12H67zM17 75h16v12H17zM67 75h16v12H67z" fill="#8b5b43"/>
+      </g>
+      <circle cx="12" cy="50" r="4" fill="#e15d56" stroke="#20231f" stroke-width="1.6"/>
+      <circle cx="88" cy="50" r="4" fill="#e15d56" stroke="#20231f" stroke-width="1.6"/>
+    </symbol>
+
+    <symbol id="room-exit" viewBox="0 0 100 100">
+      <rect width="100" height="100" fill="#254f45"/>
+      <path d="M14 94V20h72v74" fill="#2f6958" stroke="#17211f" stroke-width="4"/>
+      <path d="M25 94V31h50v63" fill="url(#exit-light)" stroke="#17211f" stroke-width="3"/>
+      <path d="M50 85V45M50 45L36 59M50 45l14 14" fill="none" stroke="#183d34" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M30 13h40v17H30z" fill="#e9d65b" stroke="#17211f" stroke-width="2.5"/>
+      <path d="M39 21h22" stroke="#284e43" stroke-width="4" stroke-linecap="round"/>
+      <path d="M8 94h84" stroke="#f0e2a0" stroke-width="5"/>
+      <path d="M18 85l8 9m56-9l-8 9" stroke="#e7f2b2" stroke-width="2"/>
+    </symbol>
+  </defs>
+  <use href="#room-bathroom" x="0" y="0" width="100" height="100"/>
+  <use href="#room-lounge" x="100" y="0" width="100" height="100"/>
+  <use href="#room-bedroom" x="200" y="0" width="100" height="100"/>
+  <use href="#room-courtyard" x="300" y="0" width="100" height="100"/>
+  <use href="#room-kitchen" x="400" y="0" width="100" height="100"/>
+  <use href="#room-study" x="0" y="100" width="100" height="100"/>
+  <use href="#room-avroom" x="100" y="100" width="100" height="100"/>
+  <use href="#room-dining" x="200" y="100" width="100" height="100"/>
+  <use href="#room-basement" x="300" y="100" width="100" height="100"/>
+  <use href="#room-gameroom" x="400" y="100" width="100" height="100"/>
+  <use href="#room-toilet" x="0" y="200" width="100" height="100"/>
+  <use href="#room-storage" x="100" y="200" width="100" height="100"/>
+  <use href="#room-cellar" x="200" y="200" width="100" height="100"/>
+  <use href="#room-track" x="300" y="200" width="100" height="100"/>
+  <use href="#room-corridor-straight" x="400" y="200" width="100" height="100"/>
+  <use href="#room-corridor-corner" x="0" y="300" width="100" height="100"/>
+  <use href="#room-corridor-junction" x="100" y="300" width="100" height="100"/>
+  <use href="#room-lobby" x="200" y="300" width="100" height="100"/>
+  <use href="#room-exit" x="300" y="300" width="100" height="100"/>
+</svg>
