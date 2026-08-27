@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" role="img" aria-label="抽象房间平面图纹理">
+  <rect width="800" height="800" fill="#202624"/>
+  <g fill="none" stroke="#53615b" stroke-width="3" opacity=".28">
+    <path d="M44 112h182v98h94v-82h184v116h196v166H570v116H382v-74H226v160H62V404h116V288H44z"/>
+    <path d="M104 46v188m172 68h182m70-256v134m-34 188h236M304 526v228m206-104h244"/>
+    <path d="M154 112v68m72 30h60m34-82h64m120 116h74m-8 282h-84m-104-74h-70" stroke-width="10"/>
+  </g>
+  <g fill="#d95b52" opacity=".2">
+    <rect x="518" y="244" width="52" height="52"/>
+    <rect x="226" y="404" width="52" height="52"/>
+  </g>
+</svg>

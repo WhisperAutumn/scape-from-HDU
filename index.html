@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#161918">
+  <title>极速逃脱 1：亡命房间 - 电子版</title>
+  <link rel="stylesheet" href="styles.css?v=1.1.0">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand-lockup" aria-label="极速逃脱 1：亡命房间">
+        <span class="brand-mark" aria-hidden="true">1</span>
+        <span>
+          <strong>极速逃脱</strong>
+          <small>亡命房间 · 电子版</small>
+        </span>
+      </div>
+      <div class="header-status" id="headerStatus" hidden>
+        <span id="modeBadge">竞速模式</span>
+        <span>第 <b id="headerRound">1</b> 回合</span>
+        <span>剩余 <b id="headerRoundsLeft">12</b></span>
+      </div>
+      <nav class="header-actions" aria-label="游戏工具">
+        <button class="user-menu-button" id="userButton" type="button" title="用户设置">
+          <span class="user-color" id="headerUserColor" aria-hidden="true"></span>
+          <span id="headerUserName">玩家</span>
+        </button>
+        <button class="icon-button" id="soundButton" type="button" aria-label="关闭音效" title="关闭音效">◉</button>
+        <button class="icon-button" id="rulesButton" type="button" aria-label="查看规则" title="查看规则">?</button>
+        <button class="text-button danger-text" id="newGameButton" type="button" hidden>新游戏</button>
+      </nav>
+    </header>
+
+    <main>
+      <section class="setup-screen" id="setupScreen" aria-labelledby="setupTitle">
+        <div class="setup-main">
+          <p class="eyebrow" id="setupEyebrow">本地同屏 · 2 至 6 人</p>
+          <h1 id="setupTitle">选择逃脱方式</h1>
+
+          <div class="connection-selector" id="connectionSelector" role="group" aria-label="游玩方式">
+            <button class="connection-option is-selected" type="button" data-play-mode="local" aria-pressed="true">
+              <span aria-hidden="true">▣</span>本机同屏
+            </button>
+            <button class="connection-option" type="button" data-play-mode="lan" aria-pressed="false">
+              <span aria-hidden="true">⌁</span>局域网联机
+            </button>
+          </div>
+
+          <div class="mode-selector" id="modeSelector" role="group" aria-label="游戏模式">
+            <button class="mode-option is-selected" type="button" data-mode="race" aria-pressed="true">
+              <span class="mode-symbol" aria-hidden="true">↗</span>
+              <strong>竞速模式</strong>
+              <small>抢先找到出口，独自逃生</small>
+            </button>
+            <button class="mode-option" type="button" data-mode="team" aria-pressed="false">
+              <span class="mode-symbol" aria-hidden="true">⌁</span>
+              <strong>团队模式</strong>
+              <small>辨认队友，协力抵达出口</small>
+            </button>
+            <button class="mode-option" type="button" data-mode="ghost" aria-pressed="false">
+              <span class="mode-symbol" aria-hidden="true">◒</span>
+              <strong>内鬼模式</strong>
+              <small>逃脱者中潜伏着一名内鬼</small>
+            </button>
+          </div>
+
+          <div class="setup-section" id="localPlayersSection">
+            <div class="section-heading">
+              <h2>玩家人数</h2>
+              <span id="roundPreview">12 回合</span>
+            </div>
+            <div class="count-selector" id="countSelector" role="group" aria-label="玩家人数"></div>
+          </div>
+
+          <div class="setup-section">
+            <div class="section-heading">
+              <h2>玩家</h2>
+              <span>按座位顺序填写</span>
+            </div>
+            <div class="player-fields" id="playerFields"></div>
+          </div>
+
+          <div class="setup-section lan-entry" id="lanEntrySection" hidden>
+            <div class="section-heading">
+              <h2>本机用户</h2>
+              <button class="inline-command" id="editProfileButton" type="button">修改</button>
+            </div>
+            <div class="profile-summary">
+              <span class="pawn-large" id="setupProfilePawn" aria-hidden="true"></span>
+              <strong id="setupProfileName">玩家</strong>
+              <span class="connection-state" id="lanServerState">正在检测服务</span>
+            </div>
+            <form class="join-room-form" id="joinRoomForm">
+              <label for="roomCodeInput">房间码</label>
+              <div>
+                <input id="roomCodeInput" type="text" maxlength="5" autocomplete="off" spellcheck="false" placeholder="ABCDE">
+                <button class="secondary-button" id="joinRoomButton" type="submit">加入房间</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="setup-section lobby-section" id="lobbySection" hidden>
+            <div class="room-code-row">
+              <div>
+                <span class="panel-label">房间码</span>
+                <strong class="room-code" id="lobbyRoomCode">ABCDE</strong>
+              </div>
+              <button class="icon-button" id="copyRoomButton" type="button" aria-label="复制房间信息" title="复制房间信息">▣</button>
+            </div>
+            <div class="lan-address-list" id="lanAddressList"></div>
+            <div class="section-heading lobby-player-heading">
+              <h2>房间玩家</h2>
+              <span id="lobbySeatCount">1 / 2</span>
+            </div>
+            <div class="lobby-players" id="lobbyPlayers"></div>
+            <p class="lobby-message" id="lobbyMessage" aria-live="polite"></p>
+          </div>
+
+          <div class="setup-actions" id="localSetupActions">
+            <button class="primary-button" id="startGameButton" type="button">开始游戏</button>
+            <button class="secondary-button" id="continueButton" type="button" hidden>继续上次游戏</button>
+          </div>
+          <div class="setup-actions" id="lanEntryActions" hidden>
+            <button class="primary-button" id="createRoomButton" type="button">创建局域网房间</button>
+          </div>
+          <div class="setup-actions lobby-actions" id="lobbyActions" hidden>
+            <button class="primary-button" id="lobbyReadyButton" type="button">准备</button>
+            <button class="secondary-button" id="startLanGameButton" type="button" hidden>开始游戏</button>
+            <button class="text-button danger-text" id="leaveRoomButton" type="button">离开房间</button>
+          </div>
+        </div>
+
+        <aside class="setup-aside" aria-label="本局概要">
+          <div class="blueprint-window" aria-hidden="true">
+            <div class="blueprint-grid">
+              <span></span><span></span><span></span><span></span><span></span>
+              <span></span><span class="route"></span><span class="route"></span><span></span><span></span>
+              <span></span><span class="route"></span><span class="lobby">正厅</span><span class="route"></span><span></span>
+              <span></span><span></span><span></span><span class="route"></span><span class="exit">出口</span>
+              <span></span><span></span><span></span><span></span><span></span>
+            </div>
+          </div>
+          <dl class="mode-facts" id="modeFacts">
+            <div><dt>棋盘</dt><dd>5 × 5 隐藏房间</dd></div>
+            <div><dt>人数</dt><dd id="factPlayers">2–6 人</dd></div>
+            <div><dt>胜利</dt><dd id="factVictory">首位成功逃脱者</dd></div>
+          </dl>
+        </aside>
+      </section>
+
+      <section class="game-screen" id="gameScreen" hidden aria-label="游戏进行中">
+        <div class="turn-strip">
+          <div>
+            <span class="turn-kicker" id="turnKicker">轮到</span>
+            <strong id="turnPlayerName">玩家 1</strong>
+          </div>
+          <div class="round-track" aria-label="剩余回合">
+            <span id="roundTrackText">12 / 12</span>
+            <div class="round-meter"><span id="roundMeterFill"></span></div>
+          </div>
+          <div class="save-state" id="saveState" aria-live="polite">已自动保存</div>
+        </div>
+
+        <div class="game-layout">
+          <section class="board-zone" aria-label="房间棋盘">
+            <div class="board-compass" aria-hidden="true">
+              <span class="north">北</span><span class="east">东</span><span class="south">南</span><span class="west">西</span>
+            </div>
+            <div class="board" id="board" role="grid" aria-label="5 乘 5 房间棋盘"></div>
+            <p class="board-hint" id="boardHint" aria-live="polite">掷骰子后选择行动。</p>
+          </section>
+
+          <aside class="control-zone">
+            <section class="current-player-panel" id="currentPlayerPanel">
+              <div class="player-heading">
+                <span class="pawn-large" id="currentPawn" aria-hidden="true"></span>
+                <div>
+                  <span class="panel-label">当前玩家</span>
+                  <h2 id="currentPlayerName">玩家 1</h2>
+                </div>
+                <span class="status-chip" id="currentStatus">正厅</span>
+              </div>
+              <div class="identity-row">
+                <button class="ghost-button" id="identityButton" type="button">私下查看身份</button>
+                <button class="ghost-button" id="inspectIdentityButton" type="button" hidden>查验同房身份</button>
+              </div>
+            </section>
+
+            <section class="dice-panel" aria-labelledby="diceTitle">
+              <div class="panel-heading">
+                <div>
+                  <span class="panel-label">本回合指令</span>
+                  <h2 id="diceTitle">行动骰</h2>
+                </div>
+                <span id="rerollCounter">可重掷 1 次</span>
+              </div>
+              <div class="dice-rack" id="diceRack" aria-live="polite"></div>
+              <div class="dice-controls">
+                <button class="primary-button" id="rollButton" type="button">掷骰子</button>
+                <button class="secondary-button" id="rerollButton" type="button" hidden>重掷所选</button>
+                <button class="secondary-button" id="cancelActionButton" type="button" hidden>取消选择</button>
+              </div>
+            </section>
+
+            <section class="actions-panel" aria-labelledby="actionsTitle">
+              <div class="panel-heading">
+                <div>
+                  <span class="panel-label">任意顺序执行</span>
+                  <h2 id="actionsTitle">可用行动</h2>
+                </div>
+                <span id="actionLimitText"></span>
+              </div>
+              <div class="action-grid" id="actionGrid"></div>
+              <div class="special-actions" id="specialActions"></div>
+            </section>
+
+            <section class="inventory-panel" aria-labelledby="inventoryTitle">
+              <div class="panel-heading">
+                <div>
+                  <span class="panel-label">仅当前玩家可见</span>
+                  <h2 id="inventoryTitle">道具</h2>
+                </div>
+                <span id="itemDeckCount">牌库 7</span>
+              </div>
+              <div class="inventory-list" id="inventoryList"></div>
+            </section>
+
+            <button class="end-turn-button" id="endTurnButton" type="button" disabled>结束回合</button>
+          </aside>
+        </div>
+
+        <div class="lower-deck">
+          <section class="roster-section" aria-labelledby="rosterTitle">
+            <div class="panel-heading">
+              <div>
+                <span class="panel-label">本回合顺序</span>
+                <h2 id="rosterTitle">玩家状态</h2>
+              </div>
+            </div>
+            <div class="roster" id="roster"></div>
+          </section>
+          <section class="log-section" aria-labelledby="logTitle">
+            <div class="panel-heading">
+              <div>
+                <span class="panel-label">最近发生</span>
+                <h2 id="logTitle">行动记录</h2>
+              </div>
+              <button class="ghost-button" id="expandLogButton" type="button">全部记录</button>
+            </div>
+            <ol class="event-log" id="eventLog" aria-live="polite"></ol>
+          </section>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <dialog class="game-dialog" id="userDialog">
+    <form class="dialog-content user-form" id="userForm" method="dialog">
+      <p class="eyebrow">本机用户</p>
+      <h2>用户设置</h2>
+      <label class="user-name-field" for="userNameInput">
+        <span>用户名</span>
+        <input id="userNameInput" type="text" maxlength="12" autocomplete="nickname">
+      </label>
+      <fieldset class="color-fieldset">
+        <legend>棋子颜色</legend>
+        <div class="profile-colors" id="profileColors"></div>
+      </fieldset>
+      <button class="primary-button" id="saveUserButton" type="submit">保存用户</button>
+      <button class="secondary-button" id="cancelUserButton" type="button">取消</button>
+    </form>
+  </dialog>
+
+  <dialog class="game-dialog privacy-dialog" id="privacyDialog">
+    <div class="dialog-content">
+      <span class="dialog-symbol" aria-hidden="true">◫</span>
+      <p class="eyebrow">请遮住屏幕</p>
+      <h2 id="privacyTitle">请交给玩家 1</h2>
+      <p id="privacyText">其他玩家移开视线后，开始你的回合。</p>
+      <button class="primary-button" id="privacyConfirmButton" type="button">我是玩家 1</button>
+    </div>
+  </dialog>
+
+  <dialog class="game-dialog" id="identityDialog">
+    <div class="dialog-content identity-content">
+      <p class="eyebrow" id="identityOwner">玩家 1 的身份</p>
+      <div class="identity-card" id="identityCard"></div>
+      <button class="primary-button" id="hideIdentityButton" type="button">盖回身份牌</button>
+    </div>
+  </dialog>
+
+  <dialog class="game-dialog" id="peekDialog">
+    <div class="dialog-content">
+      <p class="eyebrow">仅供窥视</p>
+      <div class="room-preview" id="roomPreview"></div>
+      <button class="primary-button" id="closePeekButton" type="button">盖回房间</button>
+    </div>
+  </dialog>
+
+  <dialog class="game-dialog" id="choiceDialog">
+    <div class="dialog-content">
+      <p class="eyebrow" id="choiceEyebrow">选择</p>
+      <h2 id="choiceTitle">请选择一项</h2>
+      <p id="choiceDescription"></p>
+      <div class="choice-list" id="choiceList"></div>
+      <button class="secondary-button" id="choiceCancelButton" type="button">取消</button>
+    </div>
+  </dialog>
+
+  <dialog class="game-dialog wide-dialog" id="rulesDialog">
+    <div class="rules-header">
+      <div>
+        <p class="eyebrow">规则说明书 · 电子版</p>
+        <h2>亡命房间</h2>
+      </div>
+      <button class="icon-button" id="closeRulesButton" type="button" aria-label="关闭规则">×</button>
+    </div>
+    <div class="rules-tabs" id="rulesTabs" role="tablist" aria-label="规则章节"></div>
+    <article class="rules-body" id="rulesBody"></article>
+  </dialog>
+
+  <dialog class="game-dialog wide-dialog" id="logDialog">
+    <div class="rules-header">
+      <div><p class="eyebrow">完整时间线</p><h2>行动记录</h2></div>
+      <button class="icon-button" id="closeLogButton" type="button" aria-label="关闭记录">×</button>
+    </div>
+    <ol class="full-event-log" id="fullEventLog"></ol>
+  </dialog>
+
+  <dialog class="game-dialog result-dialog" id="resultDialog">
+    <div class="dialog-content">
+      <span class="result-symbol" id="resultSymbol" aria-hidden="true">↗</span>
+      <p class="eyebrow" id="resultEyebrow">游戏结束</p>
+      <h2 id="resultTitle">成功逃脱</h2>
+      <p id="resultText"></p>
+      <div class="result-players" id="resultPlayers"></div>
+      <button class="primary-button" id="resultNewGameButton" type="button">再来一局</button>
+      <button class="secondary-button" id="resultCloseButton" type="button">查看最终棋盘</button>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <script src="game-data.js?v=1.1.0" defer></script>
+  <script src="app.js?v=1.1.0" defer></script>
+</body>
+</html>
