@@ -45,19 +45,19 @@
 
   const SPECIAL_ROOMS = [
     { id: "bathroom", art: "bathroom", name: "净身的浴室", symbol: "♨", doors: [1, 0, 1, 0], searchable: true, description: "把所有道具放回牌库洗匀。" },
-    { id: "lounge", art: "lounge", name: "牢客的客厅", symbol: "▤", doors: [1, 1, 0, 0], searchable: false, description: "若回合结束时仍留在这里，下回合不能重掷；若骰子出现两个相同指令，则死亡。" },
+    { id: "lounge", art: "lounge", name: "牢客的客厅", symbol: "▤", doors: [1, 1, 0, 0], searchable: false, description: "若回合结束时仍留在这里，下回合只能掷一次骰子。若出现两个相同的指令，则死亡。" },
     { id: "bedroom", art: "bedroom", name: "长眠的睡房", symbol: "▰", doors: [1, 0, 0, 1], searchable: true, description: "若携带着道具，则死亡。" },
-    { id: "courtyard", art: "courtyard", name: "蔚蓝的天井", symbol: "◇", doors: [1, 1, 1, 0], searchable: false, description: "正厅与这里相通，可在两个房间之间移动。" },
-    { id: "kitchen", art: "kitchen", name: "迷失的厨房", symbol: "⌁", doors: [1, 0, 1, 0], searchable: true, description: "消耗两个移动指令才能离开这里。" },
-    { id: "study", art: "study", name: "偷窥的书房", symbol: "◉", doors: [1, 1, 0, 0], searchable: true, description: "取消两个未使用指令，可窥视任一个未翻开的房间。" },
+    { id: "courtyard", art: "courtyard", name: "蔚蓝的天井", symbol: "◇", doors: [1, 1, 1, 0], searchable: false, description: "正厅与这里相通，可在这两个房间内任意移动。" },
+    { id: "kitchen", art: "kitchen", name: "迷失的厨房", symbol: "⌁", doors: [1, 0, 1, 0], searchable: true, description: "消耗两个移动才能离开这里。" },
+    { id: "study", art: "study", name: "偷窥的书房", symbol: "◉", doors: [1, 1, 0, 0], searchable: true, description: "取消两个指令，可窥视任一个未翻开的房间。" },
     { id: "avroom", art: "avroom", name: "隔绝的视听室", symbol: "⊘", doors: [1, 0, 0, 1], searchable: false, description: "窥视行动无效。" },
-    { id: "dining", art: "dining", name: "猩红的餐厅", symbol: "♜", doors: [1, 1, 1, 0], searchable: true, description: "若回合结束时仍留在这里，下回合只掷一个骰子。" },
-    { id: "basement", art: "basement", name: "消失的地下室", symbol: "▾", doors: [1, 0, 1, 0], searchable: false, description: "不能转向；这里没人时，变回未翻开的状态。" },
-    { id: "gameroom", art: "gameroom", name: "任性的游戏房", symbol: "⚄", doors: [1, 1, 0, 1], searchable: false, description: "若回合结束时仍留在这里，下回合最多可重掷两次。" },
-    { id: "toilet", art: "toilet", name: "专心的厕所", symbol: "□", doors: [1, 0, 0, 1], searchable: false, description: "停留在此时，只能执行一个行动，包括使用道具。" },
-    { id: "storage", art: "storage", name: "宝藏的杂物间", symbol: "◆", doors: [1, 1, 0, 0], searchable: false, description: "抓取一张道具牌，每人只能抓一次；下回合结束前未离开则死亡。" },
-    { id: "cellar", art: "cellar", name: "迷幻的酒窖", symbol: "⌬", doors: [1, 1, 0, 0], searchable: true, description: "与任一个未翻开的房间交换位置，棋子留在原位并执行新房间效果。" },
-    { id: "track", art: "track", name: "专业的田径场", symbol: "≋", doors: [1, 0, 1, 0], searchable: false, description: "除移动外不能执行其他指令；目标房间有人时不能移入。" }
+    { id: "dining", art: "dining", name: "猩红的餐厅", symbol: "♜", doors: [1, 1, 1, 0], searchable: true, description: "若回合结束时仍留在这里，则下回合只能掷一次骰子。" },
+    { id: "basement", art: "basement", name: "消失的地下室", symbol: "▾", doors: [1, 0, 1, 0], searchable: false, description: "这房间不能转向。当这里没人时，变回未翻开的状态。" },
+    { id: "gameroom", art: "gameroom", name: "任性的游戏房", symbol: "⚄", doors: [1, 1, 0, 1], searchable: false, description: "若回合结束时仍留在这里，则下回合最多可掷三次骰子。" },
+    { id: "toilet", art: "toilet", name: "专心的厕所", symbol: "□", doors: [1, 0, 0, 1], searchable: false, description: "在此停留时，只能执行一个行动（包括使用道具）。" },
+    { id: "storage", art: "storage", name: "宝藏的杂物间", symbol: "◆", doors: [1, 1, 0, 0], searchable: false, description: "抓取一张道具牌，每人只能抓取一次。下回合结束前不离开则被杀死。" },
+    { id: "cellar", art: "cellar", name: "迷幻的酒窖", symbol: "⌬", doors: [1, 1, 0, 0], searchable: true, description: "与任一个未翻开的房间交换位置。然后棋子放在原位置并执行新房间的效果。" },
+    { id: "track", art: "track", name: "专业的田径场", symbol: "≋", doors: [1, 0, 1, 0], searchable: false, description: "除移动指令外，其它指令不能执行。且如果目标房间有人，则不能移动到该房间。" }
   ];
 
   const CORRIDOR_PATTERNS = [

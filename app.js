@@ -59,7 +59,7 @@
   function init() {
     for (const id of [
       "setupScreen", "gameScreen", "setupEyebrow", "setupTitle", "connectionSelector", "modeSelector", "countSelector",
-      "localPlayersSection", "playerFields", "roundPreview", "lanEntrySection", "lanServerState", "setupProfilePawn",
+      "localPlayersSection", "localPlayerNamesSection", "playerFields", "roundPreview", "lanEntrySection", "lanServerState", "setupProfilePawn",
       "setupProfileName", "editProfileButton", "joinRoomForm", "roomCodeInput", "joinRoomButton", "createRoomButton",
       "localSetupActions", "lanEntryActions", "lobbySection", "lobbyRoomCode", "copyRoomButton", "lanAddressList",
       "lobbySeatCount", "lobbyPlayers", "lobbyMessage", "lobbyActions", "lobbyReadyButton", "startLanGameButton",
@@ -72,8 +72,9 @@
       "diceRack", "rerollCounter", "rollButton", "rerollButton", "cancelActionButton", "actionGrid",
       "specialActions", "actionLimitText", "inventoryTitle", "inventoryList", "itemDeckCount", "endTurnButton", "roster",
       "eventLog", "expandLogButton", "privacyDialog", "privacyTitle", "privacyText", "privacyConfirmButton",
-      "identityDialog", "identityOwner", "identityCard", "hideIdentityButton", "peekDialog", "roomPreview",
-      "closePeekButton", "choiceDialog", "choiceEyebrow", "choiceTitle", "choiceDescription", "choiceList",
+      "identityDialog", "identityOwner", "identityCard", "hideIdentityButton", "peekDialog", "roomPreview", "peekOrientationNote",
+      "closePeekButton", "roomDetailDialog", "roomDetailName", "roomDetailPreview", "roomDetailMeta", "roomDetailEffect",
+      "closeRoomDetailButton", "choiceDialog", "choiceEyebrow", "choiceTitle", "choiceDescription", "choiceList",
       "choiceCancelButton", "rulesDialog", "rulesTabs", "rulesBody", "closeRulesButton", "logDialog",
       "fullEventLog", "closeLogButton", "resultDialog", "resultSymbol", "resultEyebrow", "resultTitle",
       "resultText", "resultPlayers", "resultNewGameButton", "resultCloseButton", "toast"
@@ -187,6 +188,7 @@
     refs.privacyConfirmButton.addEventListener("click", confirmPrivacyHandoff);
     refs.hideIdentityButton.addEventListener("click", () => refs.identityDialog.close());
     refs.closePeekButton.addEventListener("click", () => refs.peekDialog.close());
+    refs.closeRoomDetailButton.addEventListener("click", () => refs.roomDetailDialog.close());
     refs.choiceCancelButton.addEventListener("click", cancelChoice);
     refs.expandLogButton.addEventListener("click", openFullLog);
     refs.closeLogButton.addEventListener("click", () => refs.logDialog.close());
@@ -257,6 +259,7 @@
     `).join("");
 
     refs.localPlayersSection.hidden = ui.playMode !== "local";
+    refs.localPlayerNamesSection.hidden = ui.playMode !== "local";
     refs.localSetupActions.hidden = ui.playMode !== "local";
     refs.lanEntrySection.hidden = ui.playMode !== "lan" || inLobby;
     refs.lanEntryActions.hidden = ui.playMode !== "lan" || inLobby;
@@ -284,29 +287,34 @@
     if (!isLanLobby()) return;
     const room = network.room;
     const me = room.players.find(player => player.id === network.session?.playerId);
-    const ready = room.players.length === room.config.playerCount && room.players.every(player => player.ready);
+    const allowedCounts = MODE_CONFIG[room.config.mode].counts;
+    const countSupported = allowedCounts.includes(room.players.length);
+    const nonHostPlayers = room.players.filter(player => player.id !== room.hostPlayerId);
+    const ready = countSupported && nonHostPlayers.every(player => player.ready);
     refs.lobbyRoomCode.textContent = room.code;
-    refs.lobbySeatCount.textContent = `${room.players.length} / ${room.config.playerCount}`;
+    refs.lobbySeatCount.textContent = `${room.players.length} / ${room.capacity || 6}`;
     refs.lobbyPlayers.innerHTML = room.players.map(player => {
       const host = player.id === room.hostPlayerId ? " · 房主" : "";
       const connection = player.connected ? "在线" : "暂时离线";
+      const readyLabel = player.id === room.hostPlayerId ? "房主" : player.ready ? "已准备" : "未准备";
       return `<div class="lobby-player" style="--player-color:${player.color}">
         <span class="pawn-mini" style="background:${player.color}" aria-hidden="true"></span>
         <span><strong>${escapeHtml(player.name)}${player.id === network.session?.playerId ? "（我）" : ""}</strong><small>${connection}${host}</small></span>
-        <span class="ready-state ${player.ready ? "is-ready" : ""}">${player.ready ? "已准备" : "未准备"}</span>
+        <span class="ready-state ${player.id === room.hostPlayerId || player.ready ? "is-ready" : ""}">${readyLabel}</span>
       </div>`;
     }).join("");
     const addresses = shareableLanAddresses();
     refs.lanAddressList.innerHTML = addresses.map(address => `<code>${escapeHtml(address)}</code>`).join("");
     refs.lobbyReadyButton.textContent = me?.ready ? "取消准备" : "准备";
+    refs.lobbyReadyButton.hidden = isRoomHost();
     refs.lobbyReadyButton.disabled = !me || network.actionBusy || !network.online;
     refs.startLanGameButton.hidden = !isRoomHost();
     refs.startLanGameButton.disabled = !ready || network.actionBusy || !network.online;
     refs.leaveRoomButton.disabled = network.actionBusy;
     if (!network.online) refs.lobbyMessage.textContent = "与房间服务的连接已中断。";
-    else if (room.players.length < room.config.playerCount) refs.lobbyMessage.textContent = `还差 ${room.config.playerCount - room.players.length} 名玩家。`;
+    else if (!countSupported) refs.lobbyMessage.textContent = `${MODE_CONFIG[room.config.mode].name}支持 ${MODE_CONFIG[room.config.mode].playersLabel}，当前 ${room.players.length} 人。`;
     else if (!ready) refs.lobbyMessage.textContent = "等待所有玩家准备。";
-    else refs.lobbyMessage.textContent = isRoomHost() ? "所有玩家已准备。" : "等待房主开始游戏。";
+    else refs.lobbyMessage.textContent = isRoomHost() ? "所有非房主玩家已准备，可以开始。" : "等待房主开始游戏。";
   }
 
   function readUserProfile() {
@@ -405,6 +413,10 @@
   }
 
   async function resumeLanSession() {
+    network.pendingState = null;
+    network.syncing = false;
+    ui.activeAction = null;
+    ui.pushPlayerId = null;
     try {
       const snapshot = await apiGet(`/api/rooms/${network.session.roomCode}/snapshot?token=${encodeURIComponent(network.session.token)}`);
       network.online = true;
@@ -443,8 +455,7 @@
         const data = await apiPost("/api/rooms", {
           name: ui.profile.name,
           color: ui.profile.color,
-          mode: ui.selectedMode,
-          playerCount: ui.selectedCount
+          mode: ui.selectedMode
         });
         network.session = data.session;
         persistLanSession();
@@ -485,8 +496,7 @@
         const snapshot = await apiPost(`/api/rooms/${network.room.code}/config`, {
           token: network.session.token,
           baseRevision: network.room.revision,
-          mode: ui.selectedMode,
-          playerCount: ui.selectedCount
+          mode: ui.selectedMode
         });
         applyLanSnapshot(snapshot);
       });
@@ -494,7 +504,7 @@
   }
 
   async function toggleLanReady() {
-    if (!isLanLobby() || network.actionBusy) return;
+    if (!isLanLobby() || isRoomHost() || network.actionBusy) return;
     const me = network.room.players.find(player => player.id === network.session.playerId);
     if (!me) return;
     try {
@@ -565,8 +575,26 @@
   }
 
   function handleResultNewGame() {
-    if (isLanSession()) void leaveLanRoom(false);
-    else resetToSetup();
+    if (!isLanSession()) {
+      resetToSetup();
+      return;
+    }
+    if (network.room?.status === "ended" && isRoomHost()) void returnLanToLobby();
+  }
+
+  async function returnLanToLobby() {
+    if (!isLanSession() || network.room?.status !== "ended" || !isRoomHost() || network.actionBusy) return;
+    try {
+      await runLanAction(async () => {
+        const snapshot = await apiPost(`/api/rooms/${network.room.code}/restart`, {
+          token: network.session.token,
+          baseRevision: network.room.revision
+        });
+        applyLanSnapshot(snapshot);
+        showToast("已返回大厅，玩家席位已保留。");
+        beep("start");
+      });
+    } catch (_) {}
   }
 
   async function copyRoomInfo() {
@@ -684,12 +712,16 @@
   function applyLanSnapshot(snapshot, options = {}) {
     if (!snapshot?.room || !network.session) return;
     const previousRevision = network.room?.revision ?? -1;
+    const previousHostPlayerId = network.room?.hostPlayerId || null;
+    const wasInGame = Boolean(state) || ["playing", "ended"].includes(network.room?.status);
     if (snapshot.room.revision < previousRevision) return;
     const remoteAdvance = snapshot.room.revision > previousRevision;
     network.room = snapshot.room;
     network.online = true;
     ui.selectedMode = snapshot.room.config.mode;
-    ui.selectedCount = snapshot.room.config.playerCount;
+    if (MODE_CONFIG[ui.selectedMode].counts.includes(snapshot.room.players.length)) {
+      ui.selectedCount = snapshot.room.players.length;
+    }
     const me = snapshot.room.players.find(player => player.id === network.session.playerId);
     if (me && (ui.profile.name !== me.name || ui.profile.color !== me.color)) {
       ui.profile = { name: me.name, color: me.color };
@@ -699,27 +731,36 @@
 
     if (snapshot.state && snapshot.room.status !== "lobby") {
       if (!options.preserveLocalState && (remoteAdvance || !state)) {
-        state = JSON.parse(JSON.stringify(snapshot.state));
+        state = normalizeConfirmedState(JSON.parse(JSON.stringify(snapshot.state)));
         ui.activeAction = null;
         ui.pushPlayerId = null;
         if (refs.choiceDialog.open) refs.choiceDialog.close();
+        if (refs.peekDialog.open) refs.peekDialog.close();
+        if (refs.roomDetailDialog.open) refs.roomDetailDialog.close();
       }
       refs.setupScreen.hidden = true;
       refs.gameScreen.hidden = false;
       refs.newGameButton.hidden = false;
       refs.newGameButton.textContent = "离开";
       refs.headerStatus.hidden = false;
-      refs.resultNewGameButton.textContent = "离开房间";
       render();
       if (state?.phase === "ended" && !refs.resultDialog.open) openResultDialog();
       scheduleAutoPrepareTurn();
     } else {
+      network.pendingState = null;
+      network.syncing = false;
       state = null;
+      ui.activeAction = null;
+      ui.pushPlayerId = null;
+      if (wasInGame) closeAllDialogs();
       refs.setupScreen.hidden = false;
       refs.gameScreen.hidden = true;
       refs.newGameButton.hidden = true;
       refs.headerStatus.hidden = true;
       renderSetup();
+    }
+    if (previousHostPlayerId && previousHostPlayerId !== snapshot.room.hostPlayerId && isRoomHost()) {
+      showToast("原房主已离开，你现在是房主。");
     }
   }
 
@@ -788,10 +829,10 @@
             applyLanSnapshot(error.data.snapshot);
             showToast("已载入房间中的最新状态。");
           } else if (!error.status) {
-            network.pendingState ||= outgoing;
+            network.pendingState = null;
             network.online = false;
-            clearTimeout(network.retryTimer);
-            network.retryTimer = setTimeout(() => void flushLanState(), 1500);
+            showToast("操作尚未确认，正在载入服务器状态。");
+            schedulePoll(0);
           } else {
             network.pendingState = null;
             handleLanError(error, { clearInvalidSession: true });
@@ -956,7 +997,8 @@
       name: definition.name,
       symbol: definition.symbol,
       baseDoors: [...definition.doors],
-      rotation: randomInt(4),
+      rotation: 0,
+      oriented: revealed,
       category: definition.category,
       searchable: Boolean(definition.searchable),
       description: definition.description,
@@ -1047,7 +1089,7 @@
       maxRerolls = 0;
       duplicateDeath = true;
     } else if (effect === "dining") {
-      diceCount = 1;
+      maxRerolls = 0;
     } else if (effect === "gameroom") {
       maxRerolls = 2;
     }
@@ -1182,7 +1224,12 @@
   }
 
   function handleBoardClick(index) {
-    if (!state || state.result || !canControlTurn()) return;
+    if (!state) return;
+    if (!state.forced && !ui.activeAction) {
+      if (state.board[index]?.revealed) showRoomDetails(index);
+      return;
+    }
+    if (state.result || !canControlTurn()) return;
     if (state.forced?.type === "cellar") {
       resolveCellarSwap(index);
       return;
@@ -1302,6 +1349,7 @@
       cancelable: true,
       onChoose: rotation => {
         room.rotation = Number(rotation);
+        room.oriented = true;
         revealRoom(index);
         callback();
       }
@@ -1317,6 +1365,7 @@
       choices: roomRotationChoices(room),
       onChoose: rotation => {
         room.rotation = Number(rotation);
+        room.oriented = true;
         if (action.source === "dice") consumeDiceCommands("rotate", 1);
         else consumeItem(currentPlayer(), action.itemId);
         logEvent(`${currentPlayer().name}改变了${room.name}的方向。`);
@@ -1336,11 +1385,15 @@
       description: "房间交换后使用这个方向。",
       choices: roomRotationChoices(sourceRoom),
       onChoose: sourceRotation => {
+        if (!targetRoom.revealed) {
+          performRoomSwap(sourceIndex, targetIndex, Number(sourceRotation), null);
+          return;
+        }
         openChoice({
           eyebrow: "交换房间",
-          title: targetRoom.revealed ? `设置${targetRoom.name}的方向` : "设置未翻房间的方向",
+          title: `设置${targetRoom.name}的方向`,
           description: "这是交换后第二个房间的方向。",
-          choices: roomRotationChoices(targetRoom, [0, 1, 2, 3], { hidden: !targetRoom.revealed }),
+          choices: roomRotationChoices(targetRoom),
           onChoose: targetRotation => performRoomSwap(sourceIndex, targetIndex, Number(sourceRotation), Number(targetRotation))
         });
       }
@@ -1351,7 +1404,11 @@
     const sourceRoom = state.board[sourceIndex];
     const targetRoom = state.board[targetIndex];
     sourceRoom.rotation = sourceRotation;
-    targetRoom.rotation = targetRotation;
+    sourceRoom.oriented = true;
+    if (targetRotation != null) {
+      targetRoom.rotation = targetRotation;
+      targetRoom.oriented = true;
+    }
     state.board[sourceIndex] = targetRoom;
     state.board[targetIndex] = sourceRoom;
     state.players.forEach(player => {
@@ -1369,16 +1426,26 @@
     if (!forced || !targetIndices().includes(targetIndex)) return;
     const player = playerById(forced.playerId);
     const sourceIndex = forced.sourceIndex;
-    const cellar = state.board[sourceIndex];
     const hiddenRoom = state.board[targetIndex];
-    state.board[sourceIndex] = hiddenRoom;
-    state.board[targetIndex] = cellar;
-    hiddenRoom.revealed = true;
-    state.forced = null;
-    logEvent(`${player.name}触发迷幻酒窖，换来了${hiddenRoom.name}。`);
-    onRoomRevealed(hiddenRoom);
-    applyRoomEntry(player, sourceIndex, { fromCellar: true });
-    commit();
+    openChoice({
+      eyebrow: "迷幻酒窖",
+      title: `翻开${hiddenRoom.name}`,
+      description: "这是房间首次翻开，请确定它的朝向。",
+      choices: roomRotationChoices(hiddenRoom),
+      cancelable: false,
+      onChoose: rotation => {
+        hiddenRoom.rotation = Number(rotation);
+        hiddenRoom.oriented = true;
+        revealRoom(targetIndex);
+        const cellar = state.board[sourceIndex];
+        state.board[sourceIndex] = hiddenRoom;
+        state.board[targetIndex] = cellar;
+        state.forced = null;
+        logEvent(`${player.name}触发迷幻酒窖，换来了${hiddenRoom.name}。`);
+        applyRoomEntry(player, sourceIndex, { fromCellar: true });
+        commit();
+      }
+    });
   }
 
   function applyRoomEntry(player, index, options = {}) {
@@ -1415,6 +1482,10 @@
   function revealRoom(index) {
     const room = state.board[index];
     if (room.revealed) return;
+    if (!room.oriented) {
+      room.rotation = 0;
+      room.oriented = true;
+    }
     room.revealed = true;
     logEvent(`${room.name}被翻开。`);
     onRoomRevealed(room);
@@ -2003,11 +2074,13 @@
     renderRoster();
     renderLogs();
     updateSoundButton();
+    if (state.phase === "ended") updateResultAction();
   }
 
   function renderBoard() {
     const targets = new Set(targetIndices());
     const currentPosition = currentPlayer()?.position;
+    refs.board.classList.toggle("is-selecting", Boolean(state.forced || ui.activeAction));
     refs.board.innerHTML = state.board.map((room, index) => roomMarkup(room, index, {
       target: targets.has(index),
       current: index === currentPosition
@@ -2024,6 +2097,7 @@
     const players = state.players.filter(player => player.alive && !player.escaped && player.position === index);
     const classes = ["room-tile", `room-${room.category}`];
     if (!room.revealed) classes.push("is-hidden");
+    else classes.push("is-revealed");
     if (options.target) classes.push("is-target");
     if (options.current) classes.push("is-current");
     const doors = room.revealed ? actualDoors(room).map((open, direction) => open ? `<span class="door ${DIRECTIONS[direction].className}"></span>` : "").join("") : "";
@@ -2037,8 +2111,9 @@
         </span>
       </span>
       ${room.searchable ? '<span class="search-mark" aria-label="可搜查">⌕</span>' : ""}
+      ${index >= 0 ? '<span class="room-info-mark" aria-hidden="true">i</span>' : ""}
     ` : "";
-    const label = room.revealed ? `${room.name}${room.searchable ? "，可搜查" : ""}` : "未翻开的房间";
+    const label = room.revealed ? `${room.name}${room.searchable ? "，可搜查" : ""}，点击查看详情` : "未翻开的房间";
     return `<button class="${classes.join(" ")}" type="button" role="gridcell" data-index="${index}" aria-label="${escapeHtml(label)}${options.target ? "，可选择" : ""}">${doors}${content}${pawnStack}</button>`;
   }
 
@@ -2175,9 +2250,30 @@
   }
 
   function showRoomPreview(room) {
-    const previewRoom = { ...room, baseDoors: [...room.baseDoors], revealed: true };
+    const previewRoom = {
+      ...room,
+      baseDoors: [...room.baseDoors],
+      rotation: room.oriented ? room.rotation : 0,
+      revealed: true
+    };
     refs.roomPreview.innerHTML = roomMarkup(previewRoom, -1, {}).replace('data-index="-1"', "");
+    refs.peekOrientationNote.textContent = room.oriented ? doorSummary(room, room.rotation) : "朝向尚未确定，将在首次翻开时选择。";
     showModal(refs.peekDialog);
+  }
+
+  function showRoomDetails(index) {
+    const room = state?.board[index];
+    if (!room?.revealed) return;
+    const previewRoom = { ...room, baseDoors: [...room.baseDoors], revealed: true };
+    refs.roomDetailName.textContent = room.name;
+    refs.roomDetailPreview.innerHTML = roomMarkup(previewRoom, -1, {}).replace('data-index="-1"', "");
+    refs.roomDetailMeta.innerHTML = `
+      <span>${escapeHtml(rotationLabel(room.rotation))}</span>
+      <span>${escapeHtml(doorSummary(room, room.rotation))}</span>
+      <span>${room.searchable ? "可以搜查" : "不可搜查"}</span>
+    `;
+    refs.roomDetailEffect.textContent = room.description || "没有特殊效果。";
+    showModal(refs.roomDetailDialog);
   }
 
   function openChoice({ eyebrow, title, description, choices, onChoose, cancelable = true }) {
@@ -2274,7 +2370,29 @@
       const player = playerById(id);
       return player ? `<span class="result-player" style="--player-color:${player.color}">${escapeHtml(player.name)}</span>` : "";
     }).join("");
+    updateResultAction();
     showModal(refs.resultDialog);
+  }
+
+  function updateResultAction() {
+    if (!refs.resultNewGameButton) return;
+    if (!isLanSession()) {
+      refs.resultNewGameButton.textContent = "再来一局";
+      refs.resultNewGameButton.disabled = false;
+      return;
+    }
+    if (network.room?.status !== "ended") {
+      refs.resultNewGameButton.textContent = "正在同步结算";
+      refs.resultNewGameButton.disabled = true;
+      return;
+    }
+    if (isRoomHost()) {
+      refs.resultNewGameButton.textContent = "返回大厅";
+      refs.resultNewGameButton.disabled = network.actionBusy || !network.online;
+    } else {
+      refs.resultNewGameButton.textContent = "等待房主返回大厅";
+      refs.resultNewGameButton.disabled = true;
+    }
   }
 
   function showModal(dialog) {
@@ -2298,8 +2416,19 @@
     try {
       const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY));
       if (parsed?.version !== SAVE_VERSION || !Array.isArray(parsed.board) || parsed.board.length !== 25) return null;
-      return parsed;
+      return normalizeConfirmedState(parsed);
     } catch (_) { return null; }
+  }
+
+  function normalizeConfirmedState(confirmedState) {
+    if (!confirmedState?.board) return confirmedState;
+    confirmedState.board.forEach(room => {
+      if (!room) return;
+      if (typeof room.oriented !== "boolean") room.oriented = Boolean(room.revealed);
+      if (!room.oriented) room.rotation = 0;
+      else if (!Number.isInteger(Number(room.rotation))) room.rotation = 0;
+    });
+    return confirmedState;
   }
 
   function hasSavedGame() { return Boolean(readSavedGame()); }
@@ -2384,7 +2513,18 @@
       commit();
       return state;
     },
-    revealAll: () => { if (state) { state.board.forEach(room => { room.revealed = true; }); commit(); } },
+    revealAll: () => {
+      if (state) {
+        state.board.forEach(room => {
+          if (!room.oriented) {
+            room.rotation = 0;
+            room.oriented = true;
+          }
+          room.revealed = true;
+        });
+        commit();
+      }
+    },
     data: { ACTIONS, MODE_CONFIG, SPECIAL_ROOMS, ITEMS }
   };
 })();

@@ -55,8 +55,7 @@ test("runs a guarded two-player room lifecycle", async () => {
   const created = await post("/api/rooms", {
     name: "房主",
     color: "#e45c55",
-    mode: "race",
-    playerCount: 2
+    mode: "race"
   });
   assert.equal(created.response.status, 201);
   const host = created.data.session;
@@ -70,14 +69,9 @@ test("runs a guarded two-player room lifecycle", async () => {
   const guestConfig = await post(`/api/rooms/${code}/config`, {
     token: guest.token,
     baseRevision: revision,
-    mode: "race",
-    playerCount: 2
+    mode: "race"
   });
   assert.equal(guestConfig.response.status, 403);
-
-  const hostReady = await post(`/api/rooms/${code}/ready`, { token: host.token, baseRevision: revision, ready: true });
-  assert.equal(hostReady.response.status, 200);
-  revision = hostReady.data.room.revision;
 
   const guestReady = await post(`/api/rooms/${code}/ready`, { token: guest.token, baseRevision: revision, ready: true });
   assert.equal(guestReady.response.status, 200);
@@ -117,23 +111,48 @@ test("runs a guarded two-player room lifecycle", async () => {
   });
   assert.equal(stale.response.status, 409);
   assert.equal(stale.data.error.code, "revision_conflict");
+
+  const endedState = makeState(players);
+  endedState.turnIndex = 1;
+  endedState.phase = "ended";
+  const ended = await post(`/api/rooms/${code}/state`, {
+    token: guest.token,
+    baseRevision: advanced.data.room.revision,
+    state: endedState
+  });
+  assert.equal(ended.response.status, 200);
+  assert.equal(ended.data.room.status, "ended");
+
+  const guestRestart = await post(`/api/rooms/${code}/restart`, {
+    token: guest.token,
+    baseRevision: ended.data.room.revision
+  });
+  assert.equal(guestRestart.response.status, 403);
+
+  const restarted = await post(`/api/rooms/${code}/restart`, {
+    token: host.token,
+    baseRevision: ended.data.room.revision
+  });
+  assert.equal(restarted.response.status, 200);
+  assert.equal(restarted.data.room.status, "lobby");
+  assert.equal(restarted.data.state, null);
+  assert.equal(restarted.data.room.players.length, 2);
+  assert.ok(restarted.data.room.players.every(player => player.ready === false));
 });
 
 test("validates lobby users and transfers the host", async () => {
   const invalid = await post("/api/rooms", {
     name: "无效配置",
     color: "#e45c55",
-    mode: "team",
-    playerCount: 2
+    mode: "unknown"
   });
   assert.equal(invalid.response.status, 400);
-  assert.equal(invalid.data.error.code, "invalid_count");
+  assert.equal(invalid.data.error.code, "invalid_mode");
 
   const created = await post("/api/rooms", {
     name: "甲",
     color: "#e45c55",
-    mode: "race",
-    playerCount: 3
+    mode: "race"
   });
   const host = created.data.session;
   const code = host.roomCode;
@@ -158,4 +177,57 @@ test("validates lobby users and transfers the host", async () => {
   const snapshotResponse = await fetch(`${baseUrl}/api/rooms/${code}/snapshot?token=${encodeURIComponent(guest.token)}`);
   const snapshot = await snapshotResponse.json();
   assert.equal(snapshot.room.hostPlayerId, guest.playerId);
+  assert.equal(snapshot.room.capacity, 6);
+  assert.equal(snapshot.room.players.find(player => player.id === guest.playerId).ready, false);
+});
+
+test("uses dynamic player counts and only requires non-host players to be ready", async () => {
+  const created = await post("/api/rooms", {
+    name: "队长",
+    color: "#e45c55",
+    mode: "team"
+  });
+  const host = created.data.session;
+  const code = host.roomCode;
+
+  const second = await post(`/api/rooms/${code}/join`, { name: "二号", color: "#61a9a2" });
+  const third = await post(`/api/rooms/${code}/join`, { name: "三号", color: "#e7b94e" });
+  const invalidStart = await post(`/api/rooms/${code}/start`, {
+    token: host.token,
+    baseRevision: third.data.snapshot.room.revision,
+    state: makeState(third.data.snapshot.room.players, "team")
+  });
+  assert.equal(invalidStart.response.status, 409);
+  assert.equal(invalidStart.data.error.code, "invalid_player_count");
+
+  const fourth = await post(`/api/rooms/${code}/join`, { name: "四号", color: "#668ac4" });
+  let revision = fourth.data.snapshot.room.revision;
+  const sessions = [second.data.session, third.data.session, fourth.data.session];
+  for (const session of sessions) {
+    const ready = await post(`/api/rooms/${code}/ready`, {
+      token: session.token,
+      baseRevision: revision,
+      ready: true
+    });
+    assert.equal(ready.response.status, 200);
+    revision = ready.data.room.revision;
+  }
+
+  const hostReady = await post(`/api/rooms/${code}/ready`, {
+    token: host.token,
+    baseRevision: revision,
+    ready: true
+  });
+  assert.equal(hostReady.response.status, 409);
+  assert.equal(hostReady.data.error.code, "host_does_not_ready");
+
+  const snapshot = await fetch(`${baseUrl}/api/rooms/${code}/snapshot?token=${encodeURIComponent(host.token)}`).then(response => response.json());
+  const started = await post(`/api/rooms/${code}/start`, {
+    token: host.token,
+    baseRevision: snapshot.room.revision,
+    state: makeState(snapshot.room.players, "team")
+  });
+  assert.equal(started.response.status, 200);
+  assert.equal(started.data.room.status, "playing");
+  assert.equal(started.data.state.players.length, 4);
 });

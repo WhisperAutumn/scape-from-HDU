@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#161918">
   <title>极速逃脱 1：亡命房间 - 电子版</title>
-  <link rel="stylesheet" href="styles.css?v=1.2.0">
+  <link rel="stylesheet" href="styles.css?v=1.3.0">
 </head>
 <body>
   <div class="app-shell">
@@ -74,7 +74,7 @@
             <div class="count-selector" id="countSelector" role="group" aria-label="玩家人数"></div>
           </div>
 
-          <div class="setup-section">
+          <div class="setup-section" id="localPlayerNamesSection">
             <div class="section-heading">
               <h2>玩家</h2>
               <span>按座位顺序填写</span>
@@ -112,7 +112,7 @@
             <div class="lan-address-list" id="lanAddressList"></div>
             <div class="section-heading lobby-player-heading">
               <h2>房间玩家</h2>
-              <span id="lobbySeatCount">1 / 2</span>
+              <span id="lobbySeatCount">1 / 6</span>
             </div>
             <div class="lobby-players" id="lobbyPlayers"></div>
             <p class="lobby-message" id="lobbyMessage" aria-live="polite"></p>
@@ -295,7 +295,19 @@
     <div class="dialog-content">
       <p class="eyebrow">仅供窥视</p>
       <div class="room-preview" id="roomPreview"></div>
+      <p class="peek-orientation-note" id="peekOrientationNote"></p>
       <button class="primary-button" id="closePeekButton" type="button">盖回房间</button>
+    </div>
+  </dialog>
+
+  <dialog class="game-dialog room-detail-dialog" id="roomDetailDialog">
+    <div class="dialog-content room-detail-content">
+      <p class="eyebrow">房间详情</p>
+      <h2 id="roomDetailName">房间名称</h2>
+      <div class="room-preview room-detail-preview" id="roomDetailPreview"></div>
+      <div class="room-detail-meta" id="roomDetailMeta"></div>
+      <p class="room-detail-effect" id="roomDetailEffect"></p>
+      <button class="primary-button" id="closeRoomDetailButton" type="button">关闭</button>
     </div>
   </dialog>
 
@@ -342,7 +354,7 @@
   </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
-  <script src="game-data.js?v=1.2.0" defer></script>
-  <script src="app.js?v=1.2.0" defer></script>
+  <script src="game-data.js?v=1.3.0" defer></script>
+  <script src="app.js?v=1.3.0" defer></script>
 </body>
 </html>

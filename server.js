@@ -11,6 +11,7 @@ const { spawn } = require("child_process");
 const ROOT = __dirname;
 const DEFAULT_PORT = 4173;
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
+const MAX_PLAYERS = 6;
 const ROOM_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 const PLAYER_COLORS = ["#e45c55", "#61a9a2", "#e7b94e", "#668ac4", "#a37cba", "#82ad72"];
 const MODE_COUNTS = {
@@ -92,7 +93,7 @@ async function handleApi(request, response, url) {
     return;
   }
 
-  const match = url.pathname.match(/^\/api\/rooms\/([A-Z0-9]{4,8})\/(join|snapshot|profile|config|ready|start|state|leave)$/i);
+  const match = url.pathname.match(/^\/api\/rooms\/([A-Z0-9]{4,8})\/(join|snapshot|profile|config|ready|start|state|restart|leave)$/i);
   if (!match) {
     sendError(response, 404, "not_found", "接口不存在。");
     return;
@@ -108,7 +109,7 @@ async function handleApi(request, response, url) {
 
   if (method === "POST" && action === "join") {
     if (room.status !== "lobby") return sendError(response, 409, "already_started", "这局游戏已经开始。");
-    if (room.players.length >= room.config.playerCount) return sendError(response, 409, "room_full", "房间已经满员。");
+    if (room.players.length >= MAX_PLAYERS) return sendError(response, 409, "room_full", "房间已经满员。");
     const body = await readJson(request);
     const session = addPlayer(room, body);
     touchRoom(room);
@@ -156,7 +157,6 @@ async function handleApi(request, response, url) {
     if (room.status !== "lobby") return sendError(response, 409, "already_started", "游戏已经开始。");
     if (player.id !== room.hostPlayerId) return sendError(response, 403, "host_only", "只有房主可以修改游戏配置。");
     const config = normalizeConfig(body);
-    if (room.players.length > config.playerCount) return sendError(response, 409, "too_many_players", "当前玩家人数超过了新的座位数。");
     room.config = config;
     room.players.forEach(candidate => { candidate.ready = false; });
     touchRoom(room);
@@ -166,6 +166,7 @@ async function handleApi(request, response, url) {
 
   if (action === "ready") {
     if (room.status !== "lobby") return sendError(response, 409, "already_started", "游戏已经开始。");
+    if (player.id === room.hostPlayerId) return sendError(response, 409, "host_does_not_ready", "房主无需准备，直接开始游戏即可。");
     player.ready = Boolean(body.ready);
     touchRoom(room);
     sendJson(response, 200, makeSnapshot(room));
@@ -175,8 +176,12 @@ async function handleApi(request, response, url) {
   if (action === "start") {
     if (room.status !== "lobby") return sendError(response, 409, "already_started", "游戏已经开始。");
     if (player.id !== room.hostPlayerId) return sendError(response, 403, "host_only", "只有房主可以开始游戏。");
-    if (room.players.length !== room.config.playerCount) return sendError(response, 409, "seats_open", "需要等所有座位坐满后才能开始。");
-    if (!room.players.every(candidate => candidate.ready)) return sendError(response, 409, "not_ready", "还有玩家没有准备。");
+    if (!MODE_COUNTS[room.config.mode].includes(room.players.length)) {
+      return sendError(response, 409, "invalid_player_count", `当前模式不支持 ${room.players.length} 名玩家开局。`);
+    }
+    if (!room.players.every(candidate => candidate.id === room.hostPlayerId || candidate.ready)) {
+      return sendError(response, 409, "not_ready", "还有非房主玩家没有准备。");
+    }
     validateGameState(body.state, room);
     room.state = cloneJson(body.state);
     room.status = "playing";
@@ -197,6 +202,19 @@ async function handleApi(request, response, url) {
     return;
   }
 
+  if (action === "restart") {
+    if (room.status !== "ended") return sendError(response, 409, "not_ended", "只能在对局结束后返回大厅。");
+    if (player.id !== room.hostPlayerId) return sendError(response, 403, "host_only", "只有房主可以带领玩家返回大厅。");
+    room.players = room.players.filter(candidate => !candidate.leftAt);
+    room.players.forEach(candidate => { candidate.ready = false; });
+    room.state = null;
+    room.status = "lobby";
+    ensureRoomHost(room);
+    touchRoom(room);
+    sendJson(response, 200, makeSnapshot(room));
+    return;
+  }
+
   if (action === "leave") {
     leaveRoom(room, player);
     sendJson(response, 200, { ok: true });
@@ -208,10 +226,8 @@ async function handleApi(request, response, url) {
 
 function normalizeConfig(input) {
   const mode = typeof input.mode === "string" ? input.mode : "race";
-  const playerCount = Number(input.playerCount);
   if (!MODE_COUNTS[mode]) throw httpError(400, "invalid_mode", "请选择有效的游戏模式。");
-  if (!MODE_COUNTS[mode].includes(playerCount)) throw httpError(400, "invalid_count", "该模式不支持这个玩家人数。");
-  return { mode, playerCount };
+  return { mode };
 }
 
 function normalizeName(value) {
@@ -234,7 +250,7 @@ function allocateColor(requested, players) {
 
 function addPlayer(room, input) {
   const name = uniqueName(input.name, room.players);
-  const slot = Array.from({ length: room.config.playerCount }, (_, index) => index + 1)
+  const slot = Array.from({ length: MAX_PLAYERS }, (_, index) => index + 1)
     .find(index => !room.players.some(player => player.id === `p${index}`));
   if (!slot) throw httpError(409, "room_full", "房间已经满员。");
   const id = `p${slot}`;
@@ -287,11 +303,21 @@ function leaveRoom(room, player) {
     player.leftAt = Date.now();
     player.lastSeen = 0;
   }
-  if (room.hostPlayerId === player.id) {
-    room.hostPlayerId = room.players.find(candidate => candidate.id !== player.id && !candidate.leftAt)?.id || null;
-  }
+  if (room.hostPlayerId === player.id) ensureRoomHost(room, player.id);
   if (room.status === "lobby" && room.players.length === 0) rooms.delete(room.code);
   else touchRoom(room);
+}
+
+function ensureRoomHost(room, excludedPlayerId = null) {
+  const currentHost = room.players.find(candidate => candidate.id === room.hostPlayerId &&
+    candidate.id !== excludedPlayerId && !candidate.leftAt);
+  if (currentHost) return currentHost;
+  const nextHost = room.players
+    .filter(candidate => candidate.id !== excludedPlayerId && !candidate.leftAt)
+    .sort((a, b) => a.joinedAt - b.joinedAt || a.id.localeCompare(b.id))[0] || null;
+  room.hostPlayerId = nextHost?.id || null;
+  if (nextHost) nextHost.ready = false;
+  return nextHost;
 }
 
 function validateGameState(value, room) {
@@ -314,6 +340,7 @@ function makeSnapshot(room) {
       code: room.code,
       status: room.status,
       config: { ...room.config },
+      capacity: MAX_PLAYERS,
       hostPlayerId: room.hostPlayerId,
       revision: room.revision,
       createdAt: room.createdAt,
