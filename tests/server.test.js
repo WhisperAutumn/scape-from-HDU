@@ -112,12 +112,28 @@ test("runs a guarded two-player room lifecycle", async () => {
   assert.equal(stale.response.status, 409);
   assert.equal(stale.data.error.code, "revision_conflict");
 
-  const endedState = makeState(players);
-  endedState.turnIndex = 1;
-  endedState.phase = "ended";
-  const ended = await post(`/api/rooms/${code}/state`, {
+  const nextRoundAfterDeath = makeState(players);
+  nextRoundAfterDeath.players = nextRoundAfterDeath.players.map((player, index) => ({
+    ...player,
+    alive: index === 0,
+    escaped: false
+  }));
+  nextRoundAfterDeath.turnOrder = [players[0].id];
+  nextRoundAfterDeath.turnIndex = 0;
+  nextRoundAfterDeath.phase = "handoff";
+  const continuedAfterDeath = await post(`/api/rooms/${code}/state`, {
     token: guest.token,
     baseRevision: advanced.data.room.revision,
+    state: nextRoundAfterDeath
+  });
+  assert.equal(continuedAfterDeath.response.status, 200);
+  assert.deepEqual(continuedAfterDeath.data.state.turnOrder, [players[0].id]);
+
+  const endedState = makeState(players);
+  endedState.phase = "ended";
+  const ended = await post(`/api/rooms/${code}/state`, {
+    token: host.token,
+    baseRevision: continuedAfterDeath.data.room.revision,
     state: endedState
   });
   assert.equal(ended.response.status, 200);
@@ -179,6 +195,31 @@ test("validates lobby users and transfers the host", async () => {
   assert.equal(snapshot.room.hostPlayerId, guest.playerId);
   assert.equal(snapshot.room.capacity, 6);
   assert.equal(snapshot.room.players.find(player => player.id === guest.playerId).ready, false);
+});
+
+test("accepts classic mode LAN rooms", async () => {
+  const created = await post("/api/rooms", {
+    name: "经典房主",
+    color: "#e45c55",
+    mode: "classic"
+  });
+  assert.equal(created.response.status, 201);
+  assert.equal(created.data.snapshot.room.config.mode, "classic");
+
+  const host = created.data.session;
+  const joined = await post(`/api/rooms/${host.roomCode}/join`, { name: "经典玩家", color: "#61a9a2" });
+  const ready = await post(`/api/rooms/${host.roomCode}/ready`, {
+    token: joined.data.session.token,
+    baseRevision: joined.data.snapshot.room.revision,
+    ready: true
+  });
+  const started = await post(`/api/rooms/${host.roomCode}/start`, {
+    token: host.token,
+    baseRevision: ready.data.room.revision,
+    state: makeState(ready.data.room.players, "classic")
+  });
+  assert.equal(started.response.status, 200);
+  assert.equal(started.data.state.mode, "classic");
 });
 
 test("uses dynamic player counts and only requires non-host players to be ready", async () => {

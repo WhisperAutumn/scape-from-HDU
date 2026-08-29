@@ -16,6 +16,7 @@ const ROOM_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 const PLAYER_COLORS = ["#e45c55", "#61a9a2", "#e7b94e", "#668ac4", "#a37cba", "#82ad72"];
 const MODE_COUNTS = {
   race: [2, 3, 4, 5, 6],
+  classic: [2, 3, 4, 5, 6],
   team: [4, 6],
   ghost: [3, 4, 5, 6]
 };
@@ -325,10 +326,19 @@ function validateGameState(value, room) {
   if (!Array.isArray(value.board) || value.board.length !== 25) throw httpError(400, "invalid_state", "棋盘状态无效。");
   if (!Array.isArray(value.players) || value.players.length !== room.players.length) throw httpError(400, "invalid_state", "玩家状态无效。");
   if (value.mode !== room.config.mode) throw httpError(400, "invalid_state", "游戏模式与房间配置不一致。");
-  const expected = room.players.map(player => player.id).sort().join(",");
+  const expectedIds = new Set(room.players.map(player => player.id));
+  const expected = [...expectedIds].sort().join(",");
   const received = value.players.map(player => player?.id).sort().join(",");
   if (expected !== received) throw httpError(400, "invalid_state", "游戏玩家与房间成员不一致。");
-  if (!Array.isArray(value.turnOrder) || value.turnOrder.length !== room.players.length) throw httpError(400, "invalid_state", "回合顺序无效。");
+  if (!Array.isArray(value.turnOrder)) throw httpError(400, "invalid_state", "回合顺序无效。");
+  const turnIds = new Set(value.turnOrder);
+  const activeIds = value.players
+    .filter(player => player?.alive !== false && !player?.escaped)
+    .map(player => player.id);
+  if (turnIds.size !== value.turnOrder.length || value.turnOrder.some(id => !expectedIds.has(id)) ||
+      activeIds.some(id => !turnIds.has(id))) {
+    throw httpError(400, "invalid_state", "回合顺序无效。");
+  }
   const serialized = JSON.stringify(value);
   if (Buffer.byteLength(serialized) > MAX_BODY_BYTES) throw httpError(413, "state_too_large", "游戏状态过大。");
 }
