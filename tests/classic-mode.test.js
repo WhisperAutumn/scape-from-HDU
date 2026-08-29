@@ -68,7 +68,7 @@ test("classic mode uses the combined deck and fixes the lobby", () => {
 test("ward triggers automatically before classic death and classic death respawns", () => {
   const api = loadClassicRulesTestApi();
   const state = api.create("classic", 2);
-  const player = state.players[0];
+  const player = state.players.find(candidate => candidate.id === state.turnOrder[state.turnIndex]);
   state.phase = "acting";
   state.itemDeck = state.itemDeck.filter(itemId => itemId !== "ward");
   player.inventory = ["ward"];
