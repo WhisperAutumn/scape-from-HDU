@@ -20,6 +20,11 @@ const MODE_COUNTS = {
   team: [4, 6],
   ghost: [3, 4, 5, 6]
 };
+const GAME_PHASES = new Set(["handoff", "awaitingRoll", "acting", "dead", "skipped", "ended"]);
+const ROOM_CATEGORIES = new Set(["lobby", "exit", "effect", "corridor", "void"]);
+const DIE_FACES = new Set(["peek", "move", "search", "rotate", "push", "swap", "blank"]);
+const DIGITAL_ITEM_IDS = new Set(["compass", "flashlight", "key", "crowbar", "rope", "ward", "radio"]);
+const CLASSIC_ITEM_IDS = new Set([...DIGITAL_ITEM_IDS, "spray", "dagger", "escape-key", "bomb", "detector", "energy-drink", "door-lock"]);
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
@@ -109,9 +114,10 @@ async function handleApi(request, response, url) {
   }
 
   if (method === "POST" && action === "join") {
+    const body = await readJson(request);
+    if (rooms.get(code) !== room) return sendError(response, 404, "room_not_found", "没有找到这个房间，可能已经关闭。");
     if (room.status !== "lobby") return sendError(response, 409, "already_started", "这局游戏已经开始。");
     if (room.players.length >= MAX_PLAYERS) return sendError(response, 409, "room_full", "房间已经满员。");
-    const body = await readJson(request);
     const session = addPlayer(room, body);
     touchRoom(room);
     sendJson(response, 200, { session, snapshot: makeSnapshot(room) });
@@ -136,13 +142,7 @@ async function handleApi(request, response, url) {
   if (!player) return sendError(response, 401, "invalid_session", "联机会话已失效，请重新加入。");
   markSeen(player);
 
-  if (action !== "leave" && body.baseRevision != null && Number(body.baseRevision) !== room.revision) {
-    sendJson(response, 409, {
-      error: { code: "revision_conflict", message: "房间已有更新，已返回最新状态。" },
-      snapshot: makeSnapshot(room)
-    });
-    return;
-  }
+  if (action !== "leave" && !requireMatchingRevision(response, body.baseRevision, room)) return;
 
   if (action === "profile") {
     if (room.status !== "lobby") return sendError(response, 409, "already_started", "开局后不能修改用户资料。");
@@ -168,7 +168,8 @@ async function handleApi(request, response, url) {
   if (action === "ready") {
     if (room.status !== "lobby") return sendError(response, 409, "already_started", "游戏已经开始。");
     if (player.id === room.hostPlayerId) return sendError(response, 409, "host_does_not_ready", "房主无需准备，直接开始游戏即可。");
-    player.ready = Boolean(body.ready);
+    if (typeof body.ready !== "boolean") return sendError(response, 400, "invalid_ready", "准备状态必须是布尔值。");
+    player.ready = body.ready;
     touchRoom(room);
     sendJson(response, 200, makeSnapshot(room));
     return;
@@ -183,7 +184,7 @@ async function handleApi(request, response, url) {
     if (!room.players.every(candidate => candidate.id === room.hostPlayerId || candidate.ready)) {
       return sendError(response, 409, "not_ready", "还有非房主玩家没有准备。");
     }
-    validateGameState(body.state, room);
+    validateGameState(body.state, room, null);
     room.state = cloneJson(body.state);
     room.status = "playing";
     touchRoom(room);
@@ -195,7 +196,7 @@ async function handleApi(request, response, url) {
     if (room.status !== "playing") return sendError(response, 409, "not_playing", "房间还没有开始游戏。");
     const currentId = room.state?.turnOrder?.[room.state.turnIndex];
     if (player.id !== currentId) return sendError(response, 403, "not_your_turn", "现在不是你的回合。");
-    validateGameState(body.state, room);
+    validateGameState(body.state, room, room.state);
     room.state = cloneJson(body.state);
     if (room.state.phase === "ended") room.status = "ended";
     touchRoom(room);
@@ -226,7 +227,8 @@ async function handleApi(request, response, url) {
 }
 
 function normalizeConfig(input) {
-  const mode = typeof input.mode === "string" ? input.mode : "race";
+  if (typeof input.mode !== "string") throw httpError(400, "invalid_mode", "请选择有效的游戏模式。");
+  const mode = input.mode;
   if (!MODE_COUNTS[mode]) throw httpError(400, "invalid_mode", "请选择有效的游戏模式。");
   return { mode };
 }
@@ -294,6 +296,21 @@ function touchRoom(room) {
   room.updatedAt = Date.now();
 }
 
+function requireMatchingRevision(response, revision, room) {
+  if (!Number.isSafeInteger(revision) || revision < 0) {
+    sendError(response, 400, "invalid_revision", "请求必须包含有效的房间版本号。");
+    return false;
+  }
+  if (revision !== room.revision) {
+    sendJson(response, 409, {
+      error: { code: "revision_conflict", message: "房间已有更新，已返回最新状态。" },
+      snapshot: makeSnapshot(room)
+    });
+    return false;
+  }
+  return true;
+}
+
 function leaveRoom(room, player) {
   for (const [token, playerId] of room.tokens) {
     if (playerId === player.id) room.tokens.delete(token);
@@ -303,10 +320,178 @@ function leaveRoom(room, player) {
   } else {
     player.leftAt = Date.now();
     player.lastSeen = 0;
+    if (room.status === "playing") removePlayerFromGame(room, player.id);
   }
   if (room.hostPlayerId === player.id) ensureRoomHost(room, player.id);
   if (room.status === "lobby" && room.players.length === 0) rooms.delete(room.code);
   else touchRoom(room);
+}
+
+function removePlayerFromGame(room, playerId) {
+  const state = room.state;
+  if (!state || !Array.isArray(state.players) || !Array.isArray(state.turnOrder)) return;
+
+  const leavingPlayer = state.players.find(candidate => candidate?.id === playerId);
+  const previousPosition = leavingPlayer?.position;
+  if (leavingPlayer) {
+    if (!leavingPlayer.escaped) leavingPlayer.alive = false;
+    leavingPlayer.position = null;
+    leavingPlayer.identityPublic = true;
+    if (Array.isArray(leavingPlayer.inventory)) {
+      if (Array.isArray(state.itemDeck) && leavingPlayer.inventory.length) {
+        state.itemDeck = state.itemDeck.concat(leavingPlayer.inventory);
+        if (state.itemDeck.length <= CLASSIC_ITEM_IDS.size) shuffleInPlace(state.itemDeck);
+      }
+      leavingPlayer.inventory = [];
+    }
+  }
+  if (state.escapeLock?.playerId === playerId) state.escapeLock = null;
+  cleanupVacatedBasement(state, previousPosition);
+
+  const previousOrder = state.turnOrder;
+  const previousIndex = Number.isInteger(state.turnIndex) ? state.turnIndex : 0;
+  const previousCurrentId = previousOrder[previousIndex];
+  const statePlayers = new Map(state.players.map(candidate => [candidate?.id, candidate]));
+  const connectedIds = new Set(room.players.filter(candidate => !candidate.leftAt).map(candidate => candidate.id));
+  removeDepartingForcedEntries(state, playerId, statePlayers, connectedIds);
+  const nextOrder = previousOrder.filter(id => {
+    const candidate = statePlayers.get(id);
+    return connectedIds.has(id) && candidate?.alive !== false && !candidate?.escaped;
+  });
+  state.turnOrder = nextOrder;
+
+  const preservedIndex = nextOrder.indexOf(previousCurrentId);
+  const nextId = previousOrder.slice(previousIndex + 1).find(id => nextOrder.includes(id));
+  state.turnIndex = preservedIndex >= 0 ? preservedIndex : nextId ? nextOrder.indexOf(nextId) : Math.max(0, nextOrder.length - 1);
+
+  const result = evaluateGameResult(state);
+  if (result) {
+    endRoom(room, state, result);
+    return;
+  }
+
+  if (!nextOrder.length) {
+    endRoom(room, state, {
+      symbol: "0",
+      eyebrow: "对局结束",
+      title: "没有可继续行动的玩家",
+      text: "所有仍可行动的玩家都已离开房间。",
+      winnerIds: []
+    });
+    return;
+  }
+
+  if (preservedIndex < 0) {
+    if (nextId) {
+      state.phase = "handoff";
+      state.roundEndPending = false;
+    } else {
+      state.turnIndex = nextOrder.length - 1;
+      state.phase = "dead";
+      state.roundEndPending = true;
+    }
+    state.dice = [];
+    state.rerollsUsed = 0;
+    state.turnConfig = null;
+    state.actionsPerformed = 0;
+    state.turnStartedOnExit = false;
+    state.isExtraAction = false;
+  }
+  state.updatedAt = Date.now();
+}
+
+function cleanupVacatedBasement(state, position) {
+  const basement = state.board?.[position];
+  if (basement?.id !== "basement") return;
+  const occupied = state.players.some(player => player?.alive && !player.escaped && player.position === position);
+  if (!occupied) {
+    basement.revealed = false;
+    basement.oriented = false;
+    basement.rotation = 0;
+  }
+}
+
+function evaluateGameResult(state) {
+  if (state.result) return state.result;
+  if (state.mode === "race" && state.players.every(player => !player.alive || player.escaped)) {
+    return { symbol: "0", eyebrow: "全员离场", title: "没有赢家", text: "所有逃脱者都已死亡。", winnerIds: [] };
+  }
+  if (state.mode === "team") {
+    const teamPlayers = team => state.players.filter(player => player.identity?.team === team);
+    const aPlayers = teamPlayers("A");
+    const bPlayers = teamPlayers("B");
+    const aEliminated = aPlayers.every(player => !player.alive);
+    const bEliminated = bPlayers.every(player => !player.alive);
+    if (aEliminated && bEliminated) {
+      return { symbol: "0", eyebrow: "全员死亡", title: "没有赢家", text: "A、B 两组均无人存活。", winnerIds: [] };
+    }
+    for (const [team, members, other, opponents] of [["A", aPlayers, "B", bPlayers], ["B", bPlayers, "A", aPlayers]]) {
+      if (members.every(player => !player.alive)) {
+        return { symbol: "⌁", eyebrow: "团队胜利", title: `${other} 组获胜`, text: `${team} 组全员死亡。`, winnerIds: opponents.map(player => player.id) };
+      }
+    }
+    for (const [team, members] of [["A", aPlayers], ["B", bPlayers]]) {
+      const noDeaths = members.every(player => player.alive);
+      if (noDeaths && members.every(player => state.board[player.position]?.id === "exit")) {
+        members.forEach(player => {
+          player.escaped = true;
+          player.position = null;
+          player.identityPublic = true;
+        });
+        return { symbol: "⌁", eyebrow: "团队逃脱", title: `${team} 组获胜`, text: `${team} 组全员平安抵达出口。`, winnerIds: members.map(player => player.id) };
+      }
+    }
+  }
+  if (state.mode === "ghost") {
+    const ghost = state.players.find(player => player.identity?.role === "ghost");
+    const escapees = state.players.filter(player => player.identity?.role === "escapee");
+    if (ghost && !ghost.alive) {
+      return { symbol: "↗", eyebrow: "逃脱阵营胜利", title: "内鬼已死亡", text: "内鬼无法再阻止逃脱。", winnerIds: escapees.map(player => player.id) };
+    }
+    if (escapees.filter(player => !player.alive).length >= 2) {
+      return { symbol: "◒", eyebrow: "内鬼胜利", title: "两名逃脱者死亡", text: "逃脱阵营伤亡过重，内鬼完成了目标。", winnerIds: ghost ? [ghost.id] : [] };
+    }
+    const livingEscapees = escapees.filter(player => player.alive);
+    if (livingEscapees.length && livingEscapees.every(player => player.escaped)) {
+      return { symbol: "↗", eyebrow: "逃脱阵营胜利", title: "存活成员全部逃脱", text: "内鬼没能阻止逃脱者离开。", winnerIds: escapees.map(player => player.id) };
+    }
+  }
+  return null;
+}
+
+function endRoom(room, state, result) {
+  state.result = result;
+  state.phase = "ended";
+  state.roundEndPending = false;
+  state.forced = null;
+  state.forcedQueue = [];
+  state.players.forEach(player => { player.identityPublic = true; });
+  state.updatedAt = Date.now();
+  room.status = "ended";
+}
+
+function removeDepartingForcedEntries(state, playerId, statePlayers, connectedIds) {
+  if (state.forced?.playerId === playerId) state.forced = null;
+  state.forcedQueue = Array.isArray(state.forcedQueue)
+    ? state.forcedQueue.filter(entry => entry?.playerId !== playerId)
+    : [];
+  while (!state.forced && state.forcedQueue.length) {
+    const next = state.forcedQueue.shift();
+    const forcedPlayer = statePlayers.get(next?.playerId);
+    const sourceRoom = state.board?.[next?.sourceIndex];
+    const hasTarget = state.board?.some((boardRoom, index) => !boardRoom?.revealed && index !== next?.sourceIndex);
+    if (next?.type === "cellar" && connectedIds.has(next.playerId) && forcedPlayer?.alive !== false &&
+        !forcedPlayer?.escaped && forcedPlayer?.position === next.sourceIndex && sourceRoom?.id === "cellar" && hasTarget) {
+      state.forced = next;
+    }
+  }
+}
+
+function shuffleInPlace(values) {
+  for (let index = values.length - 1; index > 0; index--) {
+    const target = crypto.randomInt(index + 1);
+    [values[index], values[target]] = [values[target], values[index]];
+  }
 }
 
 function ensureRoomHost(room, excludedPlayerId = null) {
@@ -321,26 +506,191 @@ function ensureRoomHost(room, excludedPlayerId = null) {
   return nextHost;
 }
 
-function validateGameState(value, room) {
-  if (!value || typeof value !== "object") throw httpError(400, "invalid_state", "游戏状态无效。");
+function validateGameState(value, room, previousState) {
+  if (!isJsonObject(value)) throw httpError(400, "invalid_state", "游戏状态无效。");
   if (!Array.isArray(value.board) || value.board.length !== 25) throw httpError(400, "invalid_state", "棋盘状态无效。");
   if (!Array.isArray(value.players) || value.players.length !== room.players.length) throw httpError(400, "invalid_state", "玩家状态无效。");
   if (value.mode !== room.config.mode) throw httpError(400, "invalid_state", "游戏模式与房间配置不一致。");
+  if (!GAME_PHASES.has(value.phase)) throw httpError(400, "invalid_state", "游戏阶段无效。");
+  if (typeof value.roundEndPending !== "boolean" || !Number.isSafeInteger(value.roundNumber) || value.roundNumber < 1 ||
+      !Number.isSafeInteger(value.roundsLeft) || value.roundsLeft < 0) {
+    throw httpError(400, "invalid_state", "回合计数状态无效。");
+  }
+  if (!previousState && (value.roundEndPending || value.phase !== "handoff")) {
+    throw httpError(400, "invalid_state", "新对局必须从回合交接阶段开始。");
+  }
+  if (!Array.isArray(value.dice) || value.dice.some(die => !isJsonObject(die) || !DIE_FACES.has(die.face) ||
+      typeof die.used !== "boolean" || typeof die.selected !== "boolean" || typeof die.fromBlank !== "boolean")) {
+    throw httpError(400, "invalid_state", "骰子状态无效。");
+  }
+  if (value.roundEndPending && (value.phase !== "dead" || value.dice.length !== 0 || value.turnConfig !== null)) {
+    throw httpError(400, "invalid_state", "轮末结算状态无效。");
+  }
+  const allowedItemIds = value.mode === "classic" ? CLASSIC_ITEM_IDS : DIGITAL_ITEM_IDS;
+  if (!Array.isArray(value.itemDeck) || value.itemDeck.length > allowedItemIds.size ||
+      value.itemDeck.some(itemId => !allowedItemIds.has(itemId)) ||
+      !Array.isArray(value.itemDiscard) || value.itemDiscard.length > allowedItemIds.size ||
+      value.itemDiscard.some(itemId => !allowedItemIds.has(itemId))) {
+    throw httpError(400, "invalid_state", "道具牌库状态无效。");
+  }
+  if (!Array.isArray(value.logs) || value.logs.some(entry => !isJsonObject(entry) ||
+      !Number.isSafeInteger(entry.round) || entry.round < 1 || typeof entry.text !== "string")) {
+    throw httpError(400, "invalid_state", "游戏日志状态无效。");
+  }
+
+  const roomUids = new Set();
+  let lobbyCount = 0;
+  let exitCount = 0;
+  for (const boardRoom of value.board) {
+    if (!isJsonObject(boardRoom) || typeof boardRoom.uid !== "string" || !boardRoom.uid ||
+        typeof boardRoom.id !== "string" || !boardRoom.id || !ROOM_CATEGORIES.has(boardRoom.category) ||
+        !Array.isArray(boardRoom.baseDoors) || boardRoom.baseDoors.length !== 4 ||
+        boardRoom.baseDoors.some(door => door !== 0 && door !== 1) ||
+        !Number.isInteger(boardRoom.rotation) || boardRoom.rotation < 0 || boardRoom.rotation > 3 ||
+        typeof boardRoom.searchable !== "boolean" || typeof boardRoom.revealed !== "boolean" ||
+        typeof boardRoom.oriented !== "boolean") {
+      throw httpError(400, "invalid_state", "棋盘房间状态无效。");
+    }
+    if (roomUids.has(boardRoom.uid)) throw httpError(400, "invalid_state", "棋盘房间状态无效。");
+    roomUids.add(boardRoom.uid);
+    if (boardRoom.category === "lobby") lobbyCount++;
+    if (boardRoom.category === "exit") exitCount++;
+    const isCorridor = boardRoom.category === "corridor" || boardRoom.id.toLowerCase().startsWith("corridor-") ||
+      (typeof boardRoom.art === "string" && boardRoom.art.toLowerCase().startsWith("corridor-"));
+    if (isCorridor && boardRoom.searchable) {
+      throw httpError(400, "invalid_state", "走廊不能设为可搜查。");
+    }
+    if (boardRoom.category === "void" && (!boardRoom.revealed || !boardRoom.oriented || boardRoom.searchable ||
+        boardRoom.baseDoors.some(door => door !== 0))) {
+      throw httpError(400, "invalid_state", "炸毁房间状态无效。");
+    }
+  }
+  if (lobbyCount !== 1 || exitCount !== 1) throw httpError(400, "invalid_state", "棋盘必须包含唯一的正厅和出口。");
+
   const expectedIds = new Set(room.players.map(player => player.id));
+  const departedIds = new Set(room.players.filter(player => player.leftAt).map(player => player.id));
+  const roomPlayers = new Map(room.players.map(player => [player.id, player]));
   const expected = [...expectedIds].sort().join(",");
-  const received = value.players.map(player => player?.id).sort().join(",");
+  const receivedIds = value.players.map(player => player?.id);
+  const received = [...receivedIds].sort().join(",");
+  if (value.players.some(gamePlayer => !isJsonObject(gamePlayer) || typeof gamePlayer.id !== "string" ||
+      typeof gamePlayer.name !== "string" || typeof gamePlayer.color !== "string" ||
+      typeof gamePlayer.alive !== "boolean" || typeof gamePlayer.escaped !== "boolean" ||
+      typeof gamePlayer.identityPublic !== "boolean" || !isValidIdentity(gamePlayer.identity, value.mode) ||
+      !Array.isArray(gamePlayer.inventory) || gamePlayer.inventory.length > allowedItemIds.size ||
+      gamePlayer.inventory.some(itemId => !allowedItemIds.has(itemId)) ||
+      (gamePlayer.position !== null && (!Number.isInteger(gamePlayer.position) || gamePlayer.position < 0 || gamePlayer.position >= value.board.length)) ||
+      (gamePlayer.alive && !gamePlayer.escaped && gamePlayer.position === null) ||
+      ((!gamePlayer.alive || gamePlayer.escaped) && gamePlayer.position !== null) ||
+      roomPlayers.get(gamePlayer.id)?.name !== gamePlayer.name || roomPlayers.get(gamePlayer.id)?.color !== gamePlayer.color ||
+      (departedIds.has(gamePlayer.id) && (gamePlayer.position !== null || (gamePlayer.alive && !gamePlayer.escaped)))) ||
+      new Set(receivedIds).size !== receivedIds.length) {
+    throw httpError(400, "invalid_state", "玩家状态无效。");
+  }
   if (expected !== received) throw httpError(400, "invalid_state", "游戏玩家与房间成员不一致。");
-  if (!Array.isArray(value.turnOrder)) throw httpError(400, "invalid_state", "回合顺序无效。");
+  if (!hasValidIdentityDistribution(value.players, value.mode)) throw httpError(400, "invalid_state", "玩家身份状态无效。");
+  if (!hasCompleteItemSet(value, allowedItemIds)) throw httpError(400, "invalid_state", "道具牌组状态无效。");
+  const isValidForced = entry => isJsonObject(entry) && entry.type === "cellar" && expectedIds.has(entry.playerId) &&
+    !departedIds.has(entry.playerId) && Number.isInteger(entry.sourceIndex) && entry.sourceIndex >= 0 && entry.sourceIndex < value.board.length;
+  if ((value.forced !== null && !isValidForced(value.forced)) || !Array.isArray(value.forcedQueue) ||
+      value.forcedQueue.some(entry => !isValidForced(entry))) {
+    throw httpError(400, "invalid_state", "强制房间流程状态无效。");
+  }
+  if (value.phase === "ended") {
+    if (!isValidResult(value.result, expectedIds)) throw httpError(400, "invalid_state", "游戏结算状态无效。");
+  } else if (value.result !== null) {
+    throw httpError(400, "invalid_state", "未结束的对局不能包含结算结果。");
+  }
+  if (!Array.isArray(value.turnOrder) || (value.phase !== "ended" && (!value.turnOrder.length ||
+      !Number.isSafeInteger(value.turnIndex) || value.turnIndex < 0 || value.turnIndex >= value.turnOrder.length)) ||
+      (value.phase === "ended" && value.turnOrder.length > 0 &&
+        (!Number.isSafeInteger(value.turnIndex) || value.turnIndex < 0 || value.turnIndex >= value.turnOrder.length))) {
+    throw httpError(400, "invalid_state", "当前回合无效。");
+  }
   const turnIds = new Set(value.turnOrder);
   const activeIds = value.players
-    .filter(player => player?.alive !== false && !player?.escaped)
+    .filter(player => player.alive && !player.escaped)
     .map(player => player.id);
-  if (turnIds.size !== value.turnOrder.length || value.turnOrder.some(id => !expectedIds.has(id)) ||
+  if (turnIds.size !== value.turnOrder.length || value.turnOrder.some(id => !expectedIds.has(id) || departedIds.has(id)) ||
       activeIds.some(id => !turnIds.has(id))) {
     throw httpError(400, "invalid_state", "回合顺序无效。");
   }
+  const currentPlayer = value.players.find(gamePlayer => gamePlayer.id === value.turnOrder[value.turnIndex]);
+  if (value.phase !== "ended" && (!currentPlayer || (value.phase !== "dead" && (!currentPlayer.alive || currentPlayer.escaped)))) {
+    throw httpError(400, "invalid_state", "当前行动玩家无效。");
+  }
+  validateGameStateTransition(value, previousState);
   const serialized = JSON.stringify(value);
   if (Buffer.byteLength(serialized) > MAX_BODY_BYTES) throw httpError(413, "state_too_large", "游戏状态过大。");
+}
+
+function isValidIdentity(identity, mode) {
+  if (!isJsonObject(identity) || typeof identity.label !== "string") return false;
+  if (mode === "race" || mode === "classic") return identity.role === "escapee" && identity.team === null;
+  if (mode === "team") return identity.role === "team" && (identity.team === "A" || identity.team === "B");
+  return mode === "ghost" && (identity.role === "ghost" || identity.role === "escapee") && identity.team === null;
+}
+
+function hasValidIdentityDistribution(players, mode) {
+  if (mode === "team") {
+    return players.filter(player => player.identity.team === "A").length === players.length / 2 &&
+      players.filter(player => player.identity.team === "B").length === players.length / 2;
+  }
+  if (mode === "ghost") return players.filter(player => player.identity.role === "ghost").length === 1;
+  return true;
+}
+
+function hasCompleteItemSet(state, allowedItemIds) {
+  const seen = new Set();
+  const collections = [state.itemDeck, state.itemDiscard, ...state.players.map(player => player.inventory)];
+  for (const collection of collections) {
+    for (const itemId of collection) {
+      if (seen.has(itemId)) return false;
+      seen.add(itemId);
+    }
+  }
+  return seen.size === allowedItemIds.size && [...allowedItemIds].every(itemId => seen.has(itemId));
+}
+
+function isValidResult(result, expectedIds) {
+  if (!isJsonObject(result) || typeof result.symbol !== "string" || typeof result.eyebrow !== "string" ||
+      typeof result.title !== "string" || typeof result.text !== "string" || !Array.isArray(result.winnerIds)) return false;
+  const winnerIds = new Set(result.winnerIds);
+  return winnerIds.size === result.winnerIds.length && result.winnerIds.every(id => expectedIds.has(id));
+}
+
+function validateGameStateTransition(value, previousState) {
+  if (!previousState) return;
+  const wasPending = previousState.roundEndPending === true;
+  if (!wasPending && value.roundEndPending) {
+    throw httpError(400, "invalid_state", "轮末结算只能由玩家离房触发。");
+  }
+  if (wasPending && value.roundEndPending) {
+    const sameController = value.turnOrder[value.turnIndex] ===
+      previousState.turnOrder?.[previousState.turnIndex];
+    const sameTurnOrder = value.turnIndex === previousState.turnIndex &&
+      value.turnOrder.length === previousState.turnOrder?.length &&
+      value.turnOrder.every((playerId, index) => playerId === previousState.turnOrder[index]);
+    if (value.phase !== "dead" || value.roundNumber !== previousState.roundNumber ||
+        value.roundsLeft !== previousState.roundsLeft || !sameController || !sameTurnOrder) {
+      throw httpError(400, "invalid_state", "轮末结算状态无效。");
+    }
+    return;
+  }
+  if (!wasPending) return;
+
+  if (value.phase === "handoff") {
+    const advancedRound = value.roundNumber === previousState.roundNumber + 1 &&
+      value.roundsLeft === previousState.roundsLeft - 1 && value.turnIndex === 0;
+    if (advancedRound) return;
+  } else if (value.phase === "ended" && isJsonObject(value.result) && Array.isArray(value.result.winnerIds)) {
+    const endedDuringEffects = value.roundNumber === previousState.roundNumber &&
+      value.roundsLeft === previousState.roundsLeft;
+    const endedAtTimeLimit = value.roundNumber === previousState.roundNumber && value.roundsLeft === 0 &&
+      previousState.roundsLeft === 1;
+    if (endedDuringEffects || endedAtTimeLimit) return;
+  }
+  throw httpError(400, "invalid_state", "轮末结算没有正确推进回合。");
 }
 
 function makeSnapshot(room) {
@@ -378,10 +728,17 @@ async function readJson(request) {
   }
   if (!chunks.length) return {};
   try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    const value = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    if (!isJsonObject(value)) throw httpError(400, "invalid_body", "请求内容必须是 JSON 对象。");
+    return value;
   } catch (_) {
+    if (_?.status) throw _;
     throw httpError(400, "invalid_json", "请求内容不是有效的 JSON。");
   }
+}
+
+function isJsonObject(value) {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }
 
 async function serveStatic(request, response, pathname) {

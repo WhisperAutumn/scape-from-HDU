@@ -849,9 +849,11 @@
 
   function scheduleAutoPrepareTurn() {
     clearTimeout(network.autoPrepareTimer);
-    if (!isLanGame() || state.phase !== "handoff" || currentPlayer()?.id !== network.session.playerId) return;
+    network.autoPrepareTimer = null;
+    if (!isLanGame() || state.phase !== "handoff" || hasPendingForcedEntry() || currentPlayer()?.id !== network.session.playerId) return;
     network.autoPrepareTimer = setTimeout(() => {
-      if (isLanGame() && state.phase === "handoff" && canControlTurn()) prepareCurrentTurn();
+      network.autoPrepareTimer = null;
+      if (isLanGame() && state.phase === "handoff" && !hasPendingForcedEntry() && canControlTurn()) prepareCurrentTurn();
     }, 80);
   }
 
@@ -924,6 +926,8 @@
       exitRevealed: false,
       ghostRevealed: false,
       forced: null,
+      forcedQueue: [],
+      roundEndPending: false,
       logs: [],
       result: null,
       soundOn: ui.soundOn,
@@ -1098,6 +1102,7 @@
   }
 
   function prepareCurrentTurn(options = {}) {
+    if (!state || hasPendingForcedEntry()) return;
     if (isLanGame() && !canControlTurn()) return;
     const player = currentPlayer();
     if (!player || !player.alive || player.escaped) {
@@ -1146,7 +1151,7 @@
   }
 
   function rollInitialDice() {
-    if (!state || state.phase !== "awaitingRoll" || !canControlTurn()) return;
+    if (!state || state.phase !== "awaitingRoll" || hasPendingForcedEntry() || !canControlTurn()) return;
     const count = state.turnConfig?.diceCount || 3;
     state.dice = Array.from({ length: count }, (_, index) => makeDie(index));
     state.phase = "acting";
@@ -1174,7 +1179,8 @@
 
   function canReroll() {
     return Boolean(canControlTurn() && state && state.phase === "acting" && state.actionsPerformed === 0 &&
-      state.dice.every(die => !die.used) && state.rerollsUsed < (state.turnConfig?.maxRerolls ?? 1));
+      !hasPendingForcedEntry() && state.dice.every(die => !die.used) &&
+      state.rerollsUsed < (state.turnConfig?.maxRerolls ?? 1));
   }
 
   function rerollSelectedDice() {
@@ -1210,6 +1216,7 @@
       return;
     }
     if (type === "search") {
+      if (!isSearchableRoom(room)) return;
       consumeDiceCommands("search", 1);
       drawItem(currentPlayer(), false);
       afterAction();
@@ -1235,7 +1242,7 @@
       if (room?.id === "kitchen" && !ignoresCurrentRoomEffect(player) && player.kitchenMoveProgress < 1) return true;
       return validMoveTargets(player).length > 0;
     }
-    if (type === "search") return room?.searchable && state.itemDeck.length > 0;
+    if (type === "search") return isSearchableRoom(room) && state.itemDeck.length > 0;
     if (type === "rotate") return rotatableIndices().length > 0;
     if (type === "push") return state.roundNumber > 1 && pushablePlayers().length > 0;
     if (type === "swap") return swappableIndices(player).length > 0;
@@ -1243,7 +1250,7 @@
   }
 
   function canActNow() {
-    if (!canControlTurn() || !state || state.phase !== "acting" || state.forced || state.result) return false;
+    if (!canControlTurn() || !state || state.phase !== "acting" || hasPendingForcedEntry() || state.result) return false;
     const player = currentPlayer();
     if (!player?.alive || player.escaped) return false;
     return roomAt(player.position)?.id !== "toilet" || ignoresCurrentRoomEffect(player) || state.actionsPerformed < 1;
@@ -1313,6 +1320,7 @@
     if (type === "move") return validMoveTargets(player);
     if (["item-spray", "item-bomb", "item-detector"].includes(type)) return validMoveTargets(player);
     if (type === "item-key") {
+      if (roomAt(player.position)?.id === "kitchen" && !ignoresCurrentRoomEffect(player)) return [];
       const adjacent = adjacentIndices(player.position).filter(index => !isDestroyedSpace(state.board[index]));
       return roomAt(player.position)?.id === "track" && !ignoresCurrentRoomEffect(player) ? adjacent.filter(index => !isOccupied(index, player.id)) : adjacent;
     }
@@ -1329,7 +1337,10 @@
   function performPeek(index, action) {
     const room = state.board[index];
     if (action.source === "dice") consumeDiceCommands("peek", 1);
-    if (action.type === "studyPeek") consumeAnyCommands(2);
+    if (action.type === "studyPeek" && !consumeSelectedCommands(action.dieIndices)) {
+      clearActiveAction();
+      return;
+    }
     if (action.source === "item") consumeItem(currentPlayer(), action.itemId);
     logEvent(`${currentPlayer().name}窥视了一个未翻开的房间。`);
     showRoomPreview(room);
@@ -1478,10 +1489,10 @@
   function performRoomSwap(sourceIndex, targetIndex, sourceRotation, targetRotation) {
     const sourceRoom = state.board[sourceIndex];
     const targetRoom = state.board[targetIndex];
-    sourceRoom.rotation = sourceRotation;
+    sourceRoom.rotation = resolvedSwapRotation(sourceRoom, sourceRotation);
     sourceRoom.oriented = true;
     if (targetRotation != null) {
-      targetRoom.rotation = targetRotation;
+      targetRoom.rotation = resolvedSwapRotation(targetRoom, targetRotation);
       targetRoom.oriented = true;
     }
     state.board[sourceIndex] = targetRoom;
@@ -1497,13 +1508,24 @@
   }
 
   function swapRotationChoices(room) {
-    if (state.mode === "classic" && room.id === "basement") return roomRotationChoices(room, [room.rotation]);
+    if (room.id === "basement") return roomRotationChoices(room, [room.rotation]);
     return roomRotationChoices(room);
+  }
+
+  function resolvedSwapRotation(room, requestedRotation) {
+    return room.id === "basement" ? room.rotation : Number(requestedRotation);
   }
 
   function resolveCellarSwap(targetIndex) {
     const forced = state.forced;
-    if (!forced || !targetIndices().includes(targetIndex)) return;
+    if (!forced) return;
+    if (!isValidForcedEntry(forced)) {
+      state.forced = null;
+      activateNextForcedEntry();
+      commit();
+      return;
+    }
+    if (!targetIndices().includes(targetIndex)) return;
     const player = playerById(forced.playerId);
     const sourceIndex = forced.sourceIndex;
     const hiddenRoom = state.board[targetIndex];
@@ -1522,13 +1544,14 @@
         state.board[targetIndex] = cellar;
         state.forced = null;
         logEvent(`${player.name}触发迷幻酒窖，换来了${hiddenRoom.name}。`);
-        applyRoomEntry(player, sourceIndex, { fromCellar: true });
+        applyRoomEntry(player, sourceIndex);
+        activateNextForcedEntry();
         commit();
       }
     });
   }
 
-  function applyRoomEntry(player, index, options = {}) {
+  function applyRoomEntry(player, index) {
     if (!player.alive || player.escaped) return;
     const room = state.board[index];
     const protectedFromRoom = ignoresCurrentRoomEffect(player);
@@ -1547,10 +1570,10 @@
       player.treasureDeadline = state.roundNumber + 1;
       drawItem(player, true);
       logEvent(`${player.name}必须在第 ${player.treasureDeadline} 回合结束前离开宝藏的杂物间。`);
-    } else if (!protectedFromRoom && room.id === "cellar" && !options.fromCellar) {
+    } else if (!protectedFromRoom && room.id === "cellar") {
       const hiddenTargets = state.board.some((candidate, candidateIndex) => !candidate.revealed && candidateIndex !== index);
       if (hiddenTargets) {
-        state.forced = { type: "cellar", playerId: player.id, sourceIndex: index };
+        enqueueForcedEntry({ type: "cellar", playerId: player.id, sourceIndex: index });
         logEvent(`${player.name}必须为迷幻酒窖选择一个未翻房间。`);
       }
     }
@@ -1566,6 +1589,34 @@
       }
       evaluateWin();
     }
+  }
+
+  function enqueueForcedEntry(entry) {
+    if (!Array.isArray(state.forcedQueue)) state.forcedQueue = [];
+    if (!state.forced) state.forced = entry;
+    else state.forcedQueue.push(entry);
+  }
+
+  function activateNextForcedEntry() {
+    if (!Array.isArray(state.forcedQueue)) state.forcedQueue = [];
+    while (!state.forced && state.forcedQueue.length) {
+      const next = state.forcedQueue.shift();
+      if (isValidForcedEntry(next)) state.forced = next;
+    }
+  }
+
+  function isValidForcedEntry(entry, gameState = state) {
+    if (entry?.type !== "cellar" || typeof entry.playerId !== "string" || !Number.isInteger(entry.sourceIndex) ||
+        !Array.isArray(gameState?.board) || !Array.isArray(gameState?.players)) return false;
+    const player = gameState.players.find(candidate => candidate?.id === entry.playerId);
+    const sourceRoom = gameState.board[entry.sourceIndex];
+    return Boolean(player?.alive && !player.escaped && player.position === entry.sourceIndex &&
+      sourceRoom?.id === "cellar" && sourceRoom.revealed &&
+      gameState.board.some((room, index) => room && !room.revealed && index !== entry.sourceIndex));
+  }
+
+  function hasPendingForcedEntry() {
+    return Boolean(state?.forced || state?.forcedQueue?.length);
   }
 
   function revealRoom(index) {
@@ -1696,7 +1747,11 @@
     const room = roomAt(player.position);
     if (item.id === "compass") return state.dice.some(die => !die.used && die.face !== "move");
     if (item.id === "flashlight") return (room?.id !== "avroom" || ignoresCurrentRoomEffect(player)) && state.board.some(candidate => !candidate.revealed);
-    if (item.id === "key") return adjacentIndices(player.position).some(index => room?.id !== "track" || !isOccupied(index, player.id));
+    if (item.id === "key") {
+      if (room?.id === "kitchen" && !ignoresCurrentRoomEffect(player)) return false;
+      return adjacentIndices(player.position).some(index => !isDestroyedSpace(state.board[index]) &&
+        (room?.id !== "track" || ignoresCurrentRoomEffect(player) || !isOccupied(index, player.id)));
+    }
     if (item.id === "crowbar") return rotatableIndices().length > 0;
     if (item.id === "rope") return validMoveTargets(player, { ignoreKitchen: true }).length > 0;
     if (["spray", "bomb", "detector"].includes(item.id)) return canUseTimedMoveItem(player, item.id);
@@ -1754,10 +1809,59 @@
   function runSpecialAction(type) {
     if (type === "blank") chooseGhostBlank();
     else if (type === "study") {
-      if (!canActNow() || unusedDiceCount() < 2 || ignoresCurrentRoomEffect(currentPlayer())) return;
-      ui.activeAction = { source: "special", type: "studyPeek" };
-      render();
+      chooseStudyCommands();
     } else if (type === "escape") attemptEscape();
+  }
+
+  function chooseStudyCommands() {
+    if (!canStartStudyPeek()) return;
+    openChoice({
+      eyebrow: "偷窥的书房",
+      title: "选择第一个要取消的指令",
+      description: "被选中的两个骰子会在完成窥视时一并消耗。",
+      choices: studyCommandChoices(),
+      onChoose: firstIndex => {
+        const first = Number(firstIndex);
+        if (!isUnusedDie(first)) return;
+        openChoice({
+          eyebrow: "偷窥的书房",
+          title: "选择第二个要取消的指令",
+          description: "确认后，再选择一个未翻开的房间进行窥视。",
+          choices: studyCommandChoices([first]),
+          onChoose: secondIndex => {
+            const dieIndices = [first, Number(secondIndex)];
+            if (activateStudyPeek(dieIndices)) render();
+          }
+        });
+      }
+    });
+  }
+
+  function canStartStudyPeek(dieIndices = null) {
+    const player = currentPlayer();
+    if (!canActNow() || roomAt(player?.position)?.id !== "study" || ignoresCurrentRoomEffect(player)) return false;
+    if (!state.board.some(room => !room.revealed)) return false;
+    if (!dieIndices) return unusedDiceCount() >= 2;
+    return dieIndices.length === 2 && new Set(dieIndices).size === 2 && dieIndices.every(isUnusedDie);
+  }
+
+  function activateStudyPeek(dieIndices) {
+    if (!canStartStudyPeek(dieIndices)) return false;
+    ui.activeAction = { source: "special", type: "studyPeek", dieIndices: [...dieIndices] };
+    return true;
+  }
+
+  function studyCommandChoices(excludedIndices = []) {
+    const excluded = new Set(excludedIndices);
+    return state.dice.map((die, index) => !die.used && !excluded.has(index) ? {
+      label: `骰子 ${index + 1}：${ACTIONS[die.face].name}`,
+      detail: "取消这个尚未执行的指令",
+      value: index
+    } : null).filter(Boolean);
+  }
+
+  function isUnusedDie(index) {
+    return Number.isInteger(index) && Boolean(state.dice[index] && !state.dice[index].used);
   }
 
   function chooseGhostBlank() {
@@ -1869,16 +1973,14 @@
     state.actionsPerformed++;
   }
 
-  function consumeAnyCommands(count) {
-    let remaining = count;
-    for (const die of state.dice) {
-      if (!die.used && remaining > 0) {
-        die.used = true;
-        die.selected = false;
-        remaining--;
-      }
-    }
+  function consumeSelectedCommands(indices) {
+    if (!Array.isArray(indices) || indices.length !== 2 || new Set(indices).size !== 2 || !indices.every(isUnusedDie)) return false;
+    indices.forEach(index => {
+      state.dice[index].used = true;
+      state.dice[index].selected = false;
+    });
     state.actionsPerformed++;
+    return true;
   }
 
   function afterAction() {
@@ -1889,9 +1991,20 @@
   }
 
   function endTurn() {
-    if (!canControlTurn() || !state || state.result || state.phase === "awaitingRoll" || state.phase === "handoff" || state.forced) return;
-    clearActiveAction(false);
+    if (!state || !canControlTurn() || state.result || state.phase === "awaitingRoll" || hasPendingForcedEntry()) return;
     const endingPlayer = currentPlayer();
+    if (state.phase === "handoff" && endingPlayer?.alive && !endingPlayer.escaped) return;
+    if (state.roundEndPending) {
+      if (!isValidRoundEndPendingState(state)) {
+        state.roundEndPending = false;
+      } else {
+        state.roundEndPending = false;
+        clearActiveAction(false);
+        finishRound();
+        return;
+      }
+    }
+    clearActiveAction(false);
     if (endingPlayer?.alive && !endingPlayer.escaped && state.phase !== "dead" && state.phase !== "skipped" && endingPlayer.extraActionsPending > 0) {
       endingPlayer.extraActionsPending--;
       prepareCurrentTurn({ extraAction: true });
@@ -1915,6 +2028,12 @@
     } else {
       finishRound();
     }
+  }
+
+  function isValidRoundEndPendingState(gameState) {
+    return Boolean(gameState?.roundEndPending === true && gameState.phase === "dead" &&
+      Array.isArray(gameState.dice) && gameState.dice.length === 0 && gameState.turnConfig == null &&
+      Number.isInteger(gameState.turnIndex) && gameState.turnIndex >= 0 && gameState.turnIndex < gameState.turnOrder?.length);
   }
 
   function finishRound() {
@@ -2089,6 +2208,8 @@
     state.result = result;
     state.phase = "ended";
     state.forced = null;
+    state.forcedQueue = [];
+    state.roundEndPending = false;
     state.players.forEach(player => { player.identityPublic = true; });
     logEvent(`游戏结束：${result.title}。`);
     commit();
@@ -2235,6 +2356,28 @@
     return String(key).replace(/[^a-z0-9-]/gi, "") || "lobby";
   }
 
+  function isCorridorRoom(room) {
+    if (!room) return false;
+    return room.category === "corridor" || /^corridor-/i.test(String(room.id || "")) ||
+      CORRIDOR_PATTERNS.some(pattern => pattern.art === room.art || pattern.name === room.name);
+  }
+
+  function corridorDefinition(room) {
+    if (!isCorridorRoom(room)) return null;
+    const directMatch = CORRIDOR_PATTERNS.find(pattern => pattern.art === room.art || pattern.name === room.name ||
+      (Array.isArray(room.baseDoors) && pattern.doors.every((door, index) => Number(room.baseDoors[index]) === door)));
+    if (directMatch) return directMatch;
+    const legacyId = String(room.id || "").match(/^corridor-(\d+)$/i);
+    if (legacyId) return CORRIDOR_PATTERNS[(Number(legacyId[1]) - 1) % CORRIDOR_PATTERNS.length] || null;
+    const currentId = String(room.id || "").match(/^corridor-(\d+)-\d+$/i);
+    if (currentId) return CORRIDOR_PATTERNS[Number(currentId[1]) - 1] || null;
+    return null;
+  }
+
+  function isSearchableRoom(room) {
+    return Boolean(room?.searchable && !isCorridorRoom(room));
+  }
+
   function availableDiceCount(type) { return state?.dice.filter(die => !die.used && die.face === type).length || 0; }
   function unusedDiceCount() { return state?.dice.filter(die => !die.used).length || 0; }
   function isOccupied(index, exceptPlayerId = null) {
@@ -2310,6 +2453,7 @@
     else if (state.forced?.type === "cellar") refs.boardHint.textContent = "迷幻酒窖：选择任意一个未翻开的房间进行交换。";
     else if (ui.activeAction) refs.boardHint.textContent = actionHint(ui.activeAction.type);
     else if (state.phase === "awaitingRoll") refs.boardHint.textContent = "掷骰子后选择行动。";
+    else if (state.roundEndPending) refs.boardHint.textContent = "本轮最后一名行动者已离开，结束本回合后继续。";
     else if (state.phase === "dead") refs.boardHint.textContent = state.mode === "classic" ? "当前玩家已经在正厅重生，结束本次行动继续。" : "当前玩家已离场，结束回合继续。";
     else if (state.phase === "skipped") refs.boardHint.textContent = "当前玩家受迷魂喷雾影响，本回合暂停行动。";
     else refs.boardHint.textContent = "可按任意顺序执行指令，也可以直接结束回合。";
@@ -2391,7 +2535,7 @@
     const left = Math.max(0, max - state.rerollsUsed);
     refs.rerollCounter.textContent = state.turnConfig ? `可重掷 ${left} 次` : "等待开始";
     refs.rollButton.hidden = state.phase !== "awaitingRoll";
-    refs.rollButton.disabled = !canControlTurn();
+    refs.rollButton.disabled = !canControlTurn() || hasPendingForcedEntry();
     refs.rerollButton.hidden = state.phase !== "acting" || !canReroll();
     refs.rerollButton.disabled = !state.dice.some(die => die.selected);
     refs.cancelActionButton.hidden = !ui.activeAction || !canControlTurn();
@@ -2414,8 +2558,8 @@
     else if (isEscapeLocked()) refs.actionLimitText.textContent = "门锁生效";
     else refs.actionLimitText.textContent = "";
     renderSpecialActions();
-    refs.endTurnButton.disabled = !canControlTurn() || state.phase === "awaitingRoll" || state.phase === "handoff" || Boolean(state.forced) || state.phase === "ended";
-    refs.endTurnButton.textContent = state.phase === "dead" || state.phase === "skipped" ? "继续" : "结束回合";
+    refs.endTurnButton.disabled = !canControlTurn() || state.phase === "awaitingRoll" || state.phase === "handoff" || hasPendingForcedEntry() || state.phase === "ended";
+    refs.endTurnButton.textContent = state.roundEndPending ? "结束本回合" : state.phase === "dead" || state.phase === "skipped" ? "继续" : "结束回合";
   }
 
   function renderSpecialActions() {
@@ -2667,7 +2811,9 @@
   function normalizeConfirmedState(confirmedState) {
     if (!confirmedState?.board) return confirmedState;
     if (typeof confirmedState.isExtraAction !== "boolean") confirmedState.isExtraAction = false;
+    if (typeof confirmedState.roundEndPending !== "boolean") confirmedState.roundEndPending = false;
     if (!confirmedState.escapeLock || typeof confirmedState.escapeLock !== "object") confirmedState.escapeLock = null;
+    if (!Array.isArray(confirmedState.forcedQueue)) confirmedState.forcedQueue = [];
     confirmedState.players?.forEach(player => {
       if (!Number.isInteger(player.kitchenMoveProgress) || player.kitchenMoveProgress < 0 || player.kitchenMoveProgress > 1) {
         player.kitchenMoveProgress = 0;
@@ -2694,8 +2840,8 @@
         room.destroyed = true;
         return;
       }
-      const definition = SPECIAL_ROOMS.find(candidate => candidate.id === room.id) ||
-        CORRIDOR_PATTERNS.find(candidate => candidate.art === room.art);
+      const corridor = corridorDefinition(room);
+      const definition = SPECIAL_ROOMS.find(candidate => candidate.id === room.id) || corridor;
       if (definition) {
         room.art = definition.art;
         room.name = definition.name;
@@ -2704,10 +2850,19 @@
         room.searchable = Boolean(definition.searchable);
         room.description = definition.description || "没有特殊效果。";
       }
+      if (corridor || isCorridorRoom(room)) {
+        room.category = "corridor";
+        room.searchable = false;
+      }
       if (typeof room.oriented !== "boolean") room.oriented = Boolean(room.revealed);
       if (!room.oriented) room.rotation = 0;
       else if (!Number.isInteger(Number(room.rotation))) room.rotation = 0;
     });
+    const pendingForcedEntries = [confirmedState.forced, ...confirmedState.forcedQueue]
+      .filter(entry => isValidForcedEntry(entry, confirmedState));
+    confirmedState.forced = pendingForcedEntries.shift() || null;
+    confirmedState.forcedQueue = pendingForcedEntries;
+    if (confirmedState.roundEndPending && !isValidRoundEndPendingState(confirmedState)) confirmedState.roundEndPending = false;
     return confirmedState;
   }
 
@@ -2780,31 +2935,5 @@
     return String(value).replace(/[&<>'"]/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" })[character]);
   }
 
-  window.__escapeRoomGame = {
-    getState: () => state ? JSON.parse(JSON.stringify(state)) : null,
-    newGame: (mode = "race", count = 2) => {
-      const names = Array.from({ length: count }, (_, index) => `测试玩家 ${index + 1}`);
-      state = createGame(mode, names);
-      logEvent("测试游戏已建立。");
-      refs.setupScreen.hidden = true;
-      refs.gameScreen.hidden = false;
-      refs.newGameButton.hidden = false;
-      refs.headerStatus.hidden = false;
-      commit();
-      return state;
-    },
-    revealAll: () => {
-      if (state) {
-        state.board.forEach(room => {
-          if (!room.oriented) {
-            room.rotation = 0;
-            room.oriented = true;
-          }
-          room.revealed = true;
-        });
-        commit();
-      }
-    },
-    data: { ACTIONS, MODE_CONFIG, SPECIAL_ROOMS, ITEMS }
-  };
+  // TEST_BRIDGE_INJECTION_POINT
 })();

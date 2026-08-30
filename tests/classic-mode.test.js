@@ -26,7 +26,7 @@ function loadClassicRulesTestApi() {
   };
   vm.createContext(sandbox);
 
-  const marker = "  window.__escapeRoomGame = {";
+  const marker = "  // TEST_BRIDGE_INJECTION_POINT";
   const testBridge = `
   window.__classicRulesTest = {
     create(mode, count) {
